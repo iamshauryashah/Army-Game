@@ -2143,7 +2143,7 @@
                     targetX = Math.max(UNIT_SIZE / 2, Math.min(canvas.width - UNIT_SIZE / 2, targetX));
                     targetY = Math.max(UNIT_SIZE / 2, Math.min(canvas.height - UNIT_SIZE / 2, targetY));
 
-                    unitPlaced = addUnit(type, 'enemy', targetX, targetY);
+                    unitPlaced = addUnit(type, 'enemy', targetX, targetY, 'auto');
                     if (unitPlaced) {
                         placedCount++;
                     }
@@ -2206,7 +2206,7 @@
                         targetX = Math.max(UNIT_SIZE / 2, Math.min(canvas.width - UNIT_SIZE / 2, targetX));
                         targetY = Math.max(UNIT_SIZE / 2, Math.min(canvas.height - UNIT_SIZE / 2, targetY));
 
-                        unitPlaced = addUnit(unitConfig.type, 'enemy', targetX, targetY);
+                        unitPlaced = addUnit(unitConfig.type, 'enemy', targetX, targetY, 'auto');
                         if (unitPlaced) {
                             unitsPlacedInArmy++;
                         }
