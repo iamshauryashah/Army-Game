@@ -50,6 +50,7 @@
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
             border: none; /* Remove default button border */
         }
+        .erase-active { outline: 3px solid #991b1b; outline-offset: 2px; }
         .control-button:hover {
             transform: translateY(-2px);
             box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
@@ -325,6 +326,11 @@
             </select>
         </div>
         <button id="moveArmyBtn" class="control-button btn-army-control" disabled>Move Selected Army</button>
+        <div class="army-selector-container">
+          <label for="placementArmySelector">Add troops to:</label>
+          <select id="placementArmySelector" aria-label="Target army for new troops"><option value="auto">Automatic assignment</option></select>
+        </div>
+        <button id="eraseUnitBtn" class="control-button btn-danger" aria-pressed="false">Erase Troop</button>
 
         <button id="startSimulationBtn" class="control-button btn-success">Start Simulation</button>
         <button id="stopSimulationBtn" class="control-button btn-secondary">Stop Simulation</button>
@@ -396,9 +402,13 @@
         const MODES = {
             NORMAL: 'normal',
             PLACEMENT: 'placement',
-            DESTINATION_SELECTION: 'destinationSelection'
+            DESTINATION_SELECTION: 'destinationSelection',
+            ERASE: 'erase'
         };
         let currentMode = MODES.NORMAL; // Initial mode
+        let placementArmyChoice = 'auto';
+        let terrainCache = null;
+        let terrainCacheDirty = true;
 
 
         // Control states for cells
@@ -746,6 +756,8 @@
         // Army Control Buttons
         const armySelector = document.getElementById('armySelector');
         const moveArmyBtn = document.getElementById('moveArmyBtn');
+        const placementArmySelector = document.getElementById('placementArmySelector');
+        const eraseUnitBtn = document.getElementById('eraseUnitBtn');
 
         // Chart instances - REMOVED
         // let friendlyArmyChartInstance = null;
@@ -1194,6 +1206,7 @@
                     }
                 }
             }
+            terrainCacheDirty = true;
             console.log("Terrain generation complete. terrainMap dimensions:", terrainMap.length, terrainMap[0].length);
         }
 
@@ -1480,35 +1493,55 @@
         /**
          * Clears the canvas and redraws all alive units.
          */
-        function drawTerrainTransitions() {
-            const numCols = canvas.width / TERRAIN_CELL_SIZE;
-            const numRows = canvas.height / TERRAIN_CELL_SIZE;
-            ctx.save();
-            ctx.lineWidth = 1.2;
-            ctx.strokeStyle = 'rgba(33, 41, 52, 0.14)';
-            for (let r = 0; r < numRows; r++) {
-                for (let c = 0; c < numCols; c++) {
-                    const terrain = terrainMap[r][c];
-                    const x = c * TERRAIN_CELL_SIZE;
-                    const y = r * TERRAIN_CELL_SIZE;
-                    if (c + 1 < numCols && terrainMap[r][c + 1].id !== terrain.id) {
-                        ctx.beginPath();
-                        ctx.moveTo(x + TERRAIN_CELL_SIZE, y + 3);
-                        ctx.lineTo(x + TERRAIN_CELL_SIZE, y + TERRAIN_CELL_SIZE - 3);
-                        ctx.stroke();
-                    }
-                    if (r + 1 < numRows && terrainMap[r + 1][c].id !== terrain.id) {
-                        ctx.beginPath();
-                        ctx.moveTo(x + 3, y + TERRAIN_CELL_SIZE);
-                        ctx.lineTo(x + TERRAIN_CELL_SIZE - 3, y + TERRAIN_CELL_SIZE);
-                        ctx.stroke();
-                    }
+        function drawTerrainTransitions(paint) {
+            // Only pixels are softened. Terrain collision and bonuses still use square terrainMap cells.
+            const size = TERRAIN_CELL_SIZE, cols = terrainMap[0].length, rows = terrainMap.length;
+            paint.save();
+            for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+                const here = terrainMap[r][c], x = c * size, y = r * size, feather = 12;
+                if (c + 1 < cols && terrainMap[r][c + 1] !== here) {
+                    const next = terrainMap[r][c + 1], mid = x + size;
+                    const g = paint.createLinearGradient(mid - feather, 0, mid + feather, 0);
+                    g.addColorStop(0, here.color); g.addColorStop(1, next.color);
+                    paint.globalAlpha = 0.36; paint.fillStyle = g;
+                    paint.beginPath();
+                    const wobble = Math.sin((r * 7 + c * 3) * 1.31) * 4;
+                    paint.moveTo(mid - feather + wobble, y);
+                    paint.bezierCurveTo(mid - feather - 3, y + 15, mid - feather + 3, y + 35, mid - feather - wobble, y + size);
+                    paint.lineTo(mid + feather - wobble, y + size);
+                    paint.bezierCurveTo(mid + feather + 3, y + 35, mid + feather - 3, y + 15, mid + feather + wobble, y);
+                    paint.closePath(); paint.fill();
+                }
+                if (r + 1 < rows && terrainMap[r + 1][c] !== here) {
+                    const next = terrainMap[r + 1][c], mid = y + size;
+                    const g = paint.createLinearGradient(0, mid - feather, 0, mid + feather);
+                    g.addColorStop(0, here.color); g.addColorStop(1, next.color);
+                    paint.globalAlpha = 0.36; paint.fillStyle = g;
+                    paint.beginPath();
+                    const wobble = Math.cos((r * 5 + c * 11) * 1.17) * 4;
+                    paint.moveTo(x, mid - feather + wobble);
+                    paint.bezierCurveTo(x + 15, mid - feather - 3, x + 35, mid - feather + 3, x + size, mid - feather - wobble);
+                    paint.lineTo(x + size, mid + feather - wobble);
+                    paint.bezierCurveTo(x + 35, mid + feather + 3, x + 15, mid + feather - 3, x, mid + feather + wobble);
+                    paint.closePath(); paint.fill();
                 }
             }
-            ctx.restore();
+            paint.restore();
         }
 
-        function drawMapAtmosphere() {
+        function renderTerrainCache() {
+            if (terrainCache && !terrainCacheDirty) return;
+            if (!terrainCache) terrainCache = document.createElement('canvas');
+            terrainCache.width = canvas.width; terrainCache.height = canvas.height;
+            const surface = terrainCache.getContext('2d');
+            for (let r = 0; r < terrainMap.length; r++)
+                for (let c = 0; c < terrainMap[r].length; c++)
+                    terrainMap[r][c].draw(surface, c * TERRAIN_CELL_SIZE, r * TERRAIN_CELL_SIZE, TERRAIN_CELL_SIZE);
+            drawTerrainTransitions(surface);
+            terrainCacheDirty = false;
+        }
+
+                function drawMapAtmosphere() {
             ctx.save();
             const light = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
             light.addColorStop(0, 'rgba(255,255,255,0.12)');
@@ -1540,26 +1573,10 @@
         }
 
         function drawMap() {
-            console.log("drawMap called.");
-            // Draw terrain first
-            const numCols = canvas.width / TERRAIN_CELL_SIZE;
-            const numRows = canvas.height / TERRAIN_CELL_SIZE;
+            renderTerrainCache();
+            ctx.drawImage(terrainCache, 0, 0);
 
-            for (let r = 0; r < numRows; r++) {
-                for (let c = 0; c < numCols; c++) {
-                    const terrain = terrainMap[r][c];
-                    try {
-                        terrain.draw(ctx, c * TERRAIN_CELL_SIZE, r * TERRAIN_CELL_SIZE, TERRAIN_CELL_SIZE);
-                    } catch (error) {
-                        console.error(`Error drawing terrain at [${r}, ${c}] (type: ${terrain.id}):`, error);
-                        ctx.fillStyle = 'red';
-                        ctx.fillRect(c * TERRAIN_CELL_SIZE, r * TERRAIN_CELL_SIZE, TERRAIN_CELL_SIZE, TERRAIN_CELL_SIZE);
-                    }
-                }
-            }
-
-            drawTerrainTransitions();
-            drawMapAtmosphere();
+                        drawMapAtmosphere();
 
             // Draw territory overlay AFTER terrain but BEFORE borders and units
             drawTerritoryOverlay();
@@ -1889,7 +1906,7 @@
          * @param {number} y - The y-coordinate for placement.
          * @returns {boolean} True if the unit was successfully added, false otherwise.
          */
-        function addUnit(type, alliance, x, y) {
+        function addUnit(type, alliance, x, y, choice = placementArmyChoice) {
             // Check placement based on the STATIC_BORDER for initial deployment
             const borderY = getBorderYAtX(x);
             if (alliance === 'friendly' && y >= borderY) {
@@ -1932,24 +1949,24 @@
                 }
             }
 
-            let targetArmyList = alliance === 'friendly' ? friendlyArmies : enemyArmies;
+            const targetArmyList = alliance === 'friendly' ? friendlyArmies : enemyArmies;
             let targetArmy = null;
-
-            // Try to find an existing army with space for this unit type
-            for (let i = 0; i < targetArmyList.length; i++) {
-                if (targetArmyList[i].hasSpace(type)) {
-                    targetArmy = targetArmyList[i];
-                    break;
-                }
+            if (choice === 'auto') {
+                targetArmy = targetArmyList.find(a => a.hasSpace(type)) || null;
+            } else if (choice !== 'new-' + alliance) {
+                const match = /^(friendly|enemy)-(\d+)$/.exec(choice);
+                if (!match || match[1] !== alliance) return false;
+                targetArmy = targetArmyList.find(a => a.id === Number(match[2])) || null;
+                if (!targetArmy || !targetArmy.hasSpace(type)) return false;
             }
-
-            // If no existing army has space, create a new one
             if (!targetArmy) {
-                targetArmy = new Army(targetArmyList.length + 1, alliance); // Pass alliance here
+                const id = Math.max(0, ...targetArmyList.map(a => a.id)) + 1;
+                targetArmy = new Army(id, alliance);
                 targetArmyList.push(targetArmy);
+                if (choice === 'new-' + alliance) placementArmyChoice = alliance + '-' + id;
             }
 
-            const newUnit = new Unit(type, alliance, x, y, targetArmy.id); // Pass armyId to Unit constructor
+                        const newUnit = new Unit(type, alliance, x, y, targetArmy.id); // Pass armyId to Unit constructor
             targetArmy.addUnit(newUnit); // This adds unit to army and sets its armyId
             units.push(newUnit); // Add to global units array for simulation/drawing
 
@@ -1958,6 +1975,7 @@
             updateTroopCounters();
             updateLeaderboard(); // Update leaderboard when a new unit is added
             updateArmySelector(); // Update the army selector dropdown
+            updatePlacementArmySelector();
             // updateArmyStrengthCharts(); // Removed call
             drawMap(); // Redraw immediately after adding to show the unit
             return true; // Unit successfully added
@@ -2074,9 +2092,11 @@
             // Reset army selection on clear
             selectedArmy = { id: null, alliance: null };
             currentMode = MODES.NORMAL;
+            placementArmyChoice = 'auto';
 
             updateButtonStates(); // Update all button states
             updateArmySelector(); // Update the army selector dropdown
+            updatePlacementArmySelector();
             // updateArmyStrengthCharts(); // Removed call
         }
 
@@ -2225,6 +2245,10 @@
 
             // Army control buttons
             armySelector.disabled = isSimulationRunning;
+            placementArmySelector.disabled = isSimulationRunning;
+            eraseUnitBtn.disabled = isSimulationRunning;
+            eraseUnitBtn.classList.toggle('erase-active', currentMode === MODES.ERASE);
+            eraseUnitBtn.setAttribute('aria-pressed', String(currentMode === MODES.ERASE));
             // Enable move button if ANY army is selected and simulation is not running
             moveArmyBtn.disabled = isSimulationRunning || !isAnyArmySelected;
 
@@ -2278,6 +2302,49 @@
             drawMap(); // Redraw to update army highlight
         }
 
+        function updatePlacementArmySelector() {
+            placementArmySelector.innerHTML = '';
+            const addOption = (value, label) => {
+                const option = document.createElement('option');
+                option.value = value; option.textContent = label;
+                placementArmySelector.appendChild(option);
+            };
+            addOption('auto', 'Automatic assignment');
+            addOption('new-friendly', '+ New Friendly Army');
+            friendlyArmies.forEach(army => addOption('friendly-' + army.id,
+                'Friendly Army ' + army.id + ' (' + army.units.filter(u => u.isAlive).length + ' troops)'));
+            addOption('new-enemy', '+ New Enemy Army');
+            enemyArmies.forEach(army => addOption('enemy-' + army.id,
+                'Enemy Army ' + army.id + ' (' + army.units.filter(u => u.isAlive).length + ' troops)'));
+            if (!Array.from(placementArmySelector.options).some(o => o.value === placementArmyChoice))
+                placementArmyChoice = 'auto';
+            placementArmySelector.value = placementArmyChoice;
+        }
+
+        function eraseTroopAt(x, y) {
+            let found = null, distance = Infinity;
+            units.forEach(u => {
+                if (!u.isAlive) return;
+                const d = Math.hypot(x - u.x, y - u.y);
+                if (d < distance) { distance = d; found = u; }
+            });
+            if (!found || distance > UNIT_SIZE * 0.9) return false;
+            found.isAlive = false;
+            units = units.filter(u => u !== found);
+            troopCounts[found.alliance][found.type] = Math.max(0, troopCounts[found.alliance][found.type] - 1);
+            const army = (found.alliance === 'friendly' ? friendlyArmies : enemyArmies).find(a => a.id === found.armyId);
+            if (army) {
+                army.units = army.units.filter(u => u !== found);
+                if (found.type === 'infantry') army.infantry = Math.max(0, army.infantry - 1);
+                if (found.type === 'tank') army.tanks = Math.max(0, army.tanks - 1);
+                if (found.type === 'artillery') army.artillery = Math.max(0, army.artillery - 1);
+            }
+            updateTroopCounters(); updateLeaderboard();
+            updateArmySelector(); updatePlacementArmySelector();
+            updateControlMap(); drawMap();
+            return true;
+        }
+
         // Removed getArmyStrengthData function
 
         // Removed initializeCharts function
@@ -2289,18 +2356,20 @@
         // Canvas click listener for placing units AND inspecting veterans AND army control
         canvas.addEventListener('click', (event) => {
             const rect = canvas.getBoundingClientRect();
-            const mouseX = event.clientX - rect.left;
-            const mouseY = event.clientY - rect.top;
+            const mouseX = (event.clientX - rect.left) * canvas.width / rect.width;
+            const mouseY = (event.clientY - rect.top) * canvas.height / rect.height;
 
             if (simulationRunning) {
                 showMessageBox("Please stop the simulation to place units or control armies.");
                 return;
             }
 
-            if (currentMode === MODES.PLACEMENT) {
+            if (currentMode === MODES.ERASE) {
+                if (!eraseTroopAt(mouseX, mouseY)) showMessageBox('Click closer to a troop to erase it.');
+            } else if (currentMode === MODES.PLACEMENT) {
                 const unitPlaced = addUnit(selectedUnit.type, selectedUnit.alliance, mouseX, mouseY);
                 if (!unitPlaced) {
-                    showMessageBox(`Cannot place ${selectedUnit.alliance} ${selectedUnit.type} here due to restrictions.`);
+                    showMessageBox('Placement blocked. Check territory, selected army alliance, and capacity.');
                 }
                 // Stay in placement mode until another button is clicked
             } else if (currentMode === MODES.DESTINATION_SELECTION) {
@@ -2455,6 +2524,19 @@
         });
 
         // Army selector dropdown listener
+        placementArmySelector.addEventListener('change', () => {
+            placementArmyChoice = placementArmySelector.value;
+        });
+        eraseUnitBtn.addEventListener('click', () => {
+            if (simulationRunning) return;
+            currentMode = currentMode === MODES.ERASE ? MODES.NORMAL : MODES.ERASE;
+            selectedUnit = null;
+            updateButtonStates();
+            showMessageBox(currentMode === MODES.ERASE
+                ? 'Eraser enabled. Click a troop to remove it; click Erase Troop again to exit.'
+                : 'Eraser disabled.');
+        });
+
         armySelector.addEventListener('change', () => {
             if (simulationRunning) {
                 showMessageBox("Please stop the simulation to select an army.");
@@ -2575,6 +2657,7 @@
             updateTroopCounters(); // Initialize counters on load
             updateLeaderboard(); // Initialize leaderboard on load
             updateArmySelector(); // Populate and initialize army selector
+            updatePlacementArmySelector();
             updateButtonStates(); // Initialize all button states
             // initializeCharts(); // Removed call
             // updateArmyStrengthCharts(); // Removed call
