@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medieval Battle | Army Simulator</title>
+<style>
+:root{color-scheme:dark;--gold:#f0c983;--ink:#101b1d;--surface:#142321;--line:#48615a}
+*{box-sizing:border-box}body{margin:0;background:#101b1d;color:#e7e8dc;font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:16px max(18px,calc((100vw - 1480px)/2));border-bottom:1px solid #31443f;background:linear-gradient(110deg,#1a2926,#26372e)}
+h1{font:700 clamp(23px,3vw,37px)/1.1 Georgia,serif;color:#f0d49b;margin:4px 0}h2{font:700 21px Georgia,serif;color:#f0d49b;margin:0 0 12px}
+small,.muted{color:#b2bdb4}.shell{max-width:1480px;margin:auto;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) 294px;gap:18px}
+.battlefield{overflow:hidden;border:6px solid #415249;border-radius:16px;box-shadow:0 16px 45px #0008;background:#b2ba88}
+canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:manipulation}
+.panel,.toolbar{background:#1c2b29;border:1px solid #40524b;border-radius:14px;padding:15px}
+.sidebar{display:flex;flex-direction:column;gap:12px}
+.unit-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+button,select{font:inherit;color:#f0ead8;border:1px solid #698077;background:#2d443e;border-radius:9px;padding:9px 10px;cursor:pointer}
+button:hover{background:#3d5a4e}button:disabled{opacity:.4;cursor:default}button.active{background:#a47742;color:#fff;border-color:#f5d18c}
+button.main{background:#7e623d;border-color:#c9a474}button.danger{background:#743e38;border-color:#b16a62}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+label{display:block;color:#d7d3be;margin:10px 0 5px;font-size:13px;font-weight:600}
+select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.toolbar{margin-top:12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.fieldline{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.dot{height:10px;width:10px;display:inline-block;border-radius:100%;margin-right:4px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{background:#142321;padding:11px;border:1px solid #324e45;border-radius:10px}
+.stat strong{font-size:22px;display:block;color:#f0d49b}
+.log{height:132px;overflow:auto;border:1px solid #41584f;background:#13211e;border-radius:9px;padding:10px;color:#c6d5cb;font-size:12px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:7px}.legend div{background:#142421;border-radius:8px;padding:8px;font-size:12px}
+.info{max-width:1480px;margin:0 auto 24px;padding:0 18px}.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:9px}.info-item{padding:12px;background:#1c2b29;border:1px solid #3e554b;border-radius:10px}
+.info-item strong{color:#f0d49b;display:block}.info-item span{color:#bfcdc2;font-size:12px}
+.home{color:#e5ce97;text-decoration:none;border:1px solid #7b846b;padding:9px 12px;border-radius:9px}
+@media(max-width:920px){.shell{grid-template-columns:1fr}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.sidebar{display:flex}.shell{padding:8px}.toolbar{padding:11px}header{padding:12px}}
+</style>
+</head>
+<body>
+<header><div><small>ARMY SIMULATOR · MEDIEVAL CAMPAIGN</small><h1>Medieval Battle</h1><small>Inspired by warfare of 1000–1200 AD · Illustrative, not a historical reconstruction</small></div><a class="home" href="index.html">← Choose game mode</a></header>
+<div class="shell">
+  <main>
+    <div class="battlefield"><canvas id="field" width="1100" height="660" aria-label="Medieval battlefield. Click to deploy troops or issue army orders"></canvas></div>
+    <div class="toolbar"><div class="fieldline">
+      <span><span class="dot" style="background:#e6bd73"></span>Kingdom</span><span><span class="dot" style="background:#cb6863"></span>Invaders</span>
+      <span id="status">Deployment phase</span>
+    </div><div class="fieldline"><button id="start" class="main">Start Battle</button><button id="stop" disabled>Pause</button><button id="reset">New Battlefield</button></div></div>
+  </main>
+  <aside class="sidebar">
+    <section class="panel"><h2>Raise Your Army</h2>
+      <label for="side">Faction</label><select id="side"><option value="kingdom">Kingdom (west)</option><option value="invaders">Invaders (east)</option></select>
+      <label for="army">Regiment</label><select id="army"><option value="new">Create new regiment</option></select>
+      <label>Troop type</label>
+      <div id="unitGrid" class="unit-grid"></div>
+      <small id="unitHelp">Choose troops, then click on your side of the battlefield.</small>
+      <div class="actions"><button id="erase" class="danger">Erase Unit</button><button id="move">Move Regiment</button></div>
+      <div class="actions"><button id="defend">Hold Position</button><button id="deploy">Quick Deploy Both</button></div>
+      <small>Click a map position to deploy. For movement, select a regiment and click its destination. Troop groups are depicted as one banner each.</small>
+    </section>
+    <section class="panel"><h2>Army Strength</h2><div class="stats">
+      <div class="stat">Kingdom<strong id="kingCount">0</strong><small>groups remaining</small></div>
+      <div class="stat">Invaders<strong id="invCount">0</strong><small>groups remaining</small></div>
+      <div class="stat">Kingdom morale<strong id="kingMorale">100%</strong></div>
+      <div class="stat">Invader morale<strong id="invMorale">100%</strong></div>
+    </div></section>
+    <section class="panel"><h2>Battle Chronicle</h2><div class="log" id="log" aria-live="polite"></div></section>
+    <section class="panel"><h2>Battlefield Terrain</h2><div class="legend" id="terrainLegend"></div><small>Terrain effects are sampled from a hidden square grid. The illustration has no visible pixel tiles.</small></section>
+  </aside>
+</div>
+<section class="info"><h2>Medieval Forces · Reference</h2><div class="info-grid" id="unitReference"></div></section>
+<script>
+(() => {
+'use strict';
+const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const W=canvas.width,H=canvas.height,CELL=44;
+const TYPES={
+ spearmen:{name:'Spearmen',hp:110,dmg:13,range:24,speed:38,cool:1.05,armor:.15,reach:0,icon:'♜',description:'Polearms counter charging cavalry.'},
+ swordsmen:{name:'Swordsmen',hp:125,dmg:18,range:23,speed:40,cool:.98,armor:.2,reach:0,icon:'⚔',description:'Reliable melee troops with shields.'},
+ archers:{name:'Archers',hp:72,dmg:11,range:164,speed:36,cool:1.65,armor:.04,reach:1,icon:'➶',description:'Long-distance volleys; vulnerable in melee.'},
+ crossbowmen:{name:'Crossbowmen',hp:80,dmg:21,range:143,speed:33,cool:2.8,armor:.09,reach:1,icon:'⌁',description:'Powerful bolts but slow to reload.'},
+ cavalry:{name:'Cavalry',hp:148,dmg:23,range:28,speed:73,cool:1.2,armor:.14,reach:0,icon:'♞',description:'Fast mounted troops suited for flanking.'},
+ knights:{name:'Knights',hp:200,dmg:29,range:28,speed:63,cool:1.45,armor:.34,reach:0,icon:'♘',description:'Armored mounted elites with strong charges.'},
+ mangonel:{name:'Mangonel',hp:95,dmg:43,range:260,speed:12,cool:5.2,armor:.02,reach:1,icon:'⚙',description:'Slow-moving traction siege artillery (abstracted).'}
+};
+let units=[],regiments=[],nextId=1,nextReg=1,paused=true,mode='deploy',selectedType='spearmen',seed=23,terrain=[],background=null,raf=0,last=0,battleTime=0;
+let trees=[],hills=[],houses=[],river={x:550,w:72};
+function rand(n){const k=Math.sin(n*127.1+seed*47.3)*43758.5453123;return k-Math.floor(k)}
+function log(message){const e=document.createElement('div');e.textContent=message;$('log').prepend(e);while($('log').children.length>45)$('log').lastChild.remove()}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function riverX(y){return river.x+48*Math.sin(y/114+.4)+18*Math.sin(y/45)}
+function landAt(x,y){
+ const stream=Math.abs(x-riverX(y));
+ if(stream < river.w*.52) return 'river';
+ let hill=0;
+ for(const h of hills){const dx=(x-h.x)/h.rx,dy=(y-h.y)/h.ry;hill=Math.max(hill,1-dx*dx-dy*dy)}
+ if(hill>.28)return 'hill';
+ for(const t of trees){if(Math.hypot(x-t.x,y-t.y)<30)return 'woodland'}
+ if(houses.some(h=>Math.abs(h.x-x)<25&&Math.abs(h.y-y)<25))return 'village';
+ return 'meadow';
+}
+const TERRAIN={
+ meadow:{speed:1,defense:0,text:'Open grassland'},
+ woodland:{speed:.67,defense:.15,text:'Woods: +15% defense'},
+ hill:{speed:.75,defense:.2,text:'Hills: +20% defense'},
+ river:{speed:.27,defense:-.2,text:'Ford: −20% defense'},
+ village:{speed:.82,defense:.24,text:'Village: +24% defense'}
+};
+function terrainAt(x,y){let c=clamp(Math.floor(x/CELL),0,terrain[0].length-1),r=clamp(Math.floor(y/CELL),0,terrain.length-1);return terrain[r][c]}
+function drawHill(h){
+ const g=ctx.createRadialGradient(h.x-h.rx*.2,h.y-h.ry*.3,7,h.x,h.y,Math.max(h.rx,h.ry));g.addColorStop(0,'#d4c58c');g.addColorStop(.55,'#9ca76a');g.addColorStop(1,'#85995d00');
+ ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(h.x,h.y,h.rx,h.ry,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#67754f70';ctx.lineWidth=2;for(let j=0;j<3;j++){ctx.beginPath();ctx.ellipse(h.x,h.y,h.rx*(.56+j*.16),h.ry*(.5+j*.16),0,Math.PI*.1,Math.PI*1.4);ctx.stroke()}
+}
+function drawTree(t){
+ ctx.fillStyle='#2a4637bb';ctx.beginPath();ctx.ellipse(t.x+3,t.y+5,t.s*.8,t.s*.4,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#665137';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(t.x,t.y+8);ctx.lineTo(t.x,t.y-8);ctx.stroke();
+ for(const [dx,dy,r,c] of [[-5,-4,.72,'#31543e'],[5,-7,.78,'#3c6748'],[0,-12,.72,'#4b7850']]){
+ ctx.fillStyle=c;ctx.beginPath();ctx.arc(t.x+dx,t.y+dy,t.s*r,0,Math.PI*2);ctx.fill()}
+ ctx.fillStyle='#8ca67940';ctx.beginPath();ctx.arc(t.x-5,t.y-11,t.s*.42,0,Math.PI*2);ctx.fill()
+}
+function drawHouse(h){
+ ctx.fillStyle='#4b4c39aa';ctx.fillRect(h.x+4,h.y+6,18,12);ctx.fillStyle='#ceb99a';ctx.fillRect(h.x,h.y,18,13);
+ ctx.fillStyle='#845747';ctx.beginPath();ctx.moveTo(h.x-4,h.y+1);ctx.lineTo(h.x+9,h.y-10);ctx.lineTo(h.x+22,h.y+1);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#534b3e';ctx.fillRect(h.x+6,h.y+5,5,8)
+}
+function drawRiver(){
+ const path=new Path2D(),n=40;
+ for(let i=0;i<=n;i++){const y=i*H/n, x=riverX(y)-river.w/2;if(i===0)path.moveTo(x,y);else path.lineTo(x,y)}
+ for(let i=n;i>=0;i--){const y=i*H/n;path.lineTo(riverX(y)+river.w/2,y)}path.closePath();
+ ctx.save();ctx.strokeStyle='#b2aa7c';ctx.lineWidth=15;ctx.stroke(path);
+ const g=ctx.createLinearGradient(river.x-85,0,river.x+110,0);g.addColorStop(0,'#6d9e9e');g.addColorStop(.43,'#538995');g.addColorStop(.65,'#76a8aa');g.addColorStop(1,'#387785');
+ ctx.fillStyle=g;ctx.fill(path);
+ ctx.strokeStyle='#e0e7d255';ctx.lineWidth=2;
+ for(let i=0;i<18;i++){const y=24+i*37+rand(i+200)*18;const x=riverX(y)+(rand(i+270)-.5)*river.w*.6;ctx.beginPath();ctx.moveTo(x-13,y);ctx.quadraticCurveTo(x,y-4,x+13,y+1);ctx.stroke()}
+ ctx.restore();
+ // A shallow ford: both sides can cross it, but slowly.
+ const y=H*.57;
+ ctx.save();ctx.strokeStyle='#baa57b88';ctx.lineWidth=16;ctx.setLineDash([18,13]);ctx.beginPath();ctx.moveTo(riverX(y)-river.w*.85,y);ctx.lineTo(riverX(y)+river.w*.85,y);ctx.stroke();ctx.restore();
+}
+function makeField(){
+ seed=Math.floor(Math.random()*100000)+1;hills=[];trees=[];houses=[];
+ const suggestions=[[220,170,125,77],[832,472,143,94],[850,142,110,72]];
+ for(let i=0;i<suggestions.length;i++){const [x,y,rx,ry]=suggestions[i];hills.push({x:x+(rand(i+7)-.5)*65,y:y+(rand(i+8)-.5)*55,rx,ry})}
+ for(let i=0;i<93;i++){const x=55+rand(i+17)*990,y=35+rand(i+97)*580;if(Math.abs(x-riverX(y))>60&&((x<390&&y>340)||(x>730&&y<370)||(i%5===0)))trees.push({x,y,s:7+rand(i+14)*7})}
+ for(let i=0;i<9;i++){houses.push({x:730+(i%3)*30+(rand(i+300)-.5)*13,y:370+Math.floor(i/3)*26+(rand(i+400)-.5)*12})}
+ terrain=Array.from({length:Math.ceil(H/CELL)},(_,r)=>Array.from({length:Math.ceil(W/CELL)},(_,c)=>landAt((c+.5)*CELL,(r+.5)*CELL)));
+ background=document.createElement('canvas');background.width=W;background.height=H;
+ const prev=ctx; // save the screen context by rendering the static backdrop into an offscreen context
+ drawBackdrop(background.getContext('2d'));
+}
+function drawBackdrop(g){
+ const gradient=g.createLinearGradient(0,0,W,H);gradient.addColorStop(0,'#b7c59a');gradient.addColorStop(.52,'#aebd85');gradient.addColorStop(1,'#92ac7e');g.fillStyle=gradient;g.fillRect(0,0,W,H);
+ g.save();g.globalAlpha=.16;for(let i=0;i<900;i++){const x=rand(i+3000)*W,y=rand(i+5000)*H;g.fillStyle=i%3?'#405b39':'#d6d5aa';g.fillRect(x,y,1.3+rand(i+111)*4,1.3)}g.restore();
+ // reuse drawing helpers with a temporary context binding
+ const old=ctxGlobal.ctx;ctxGlobal.ctx=g;
+ hills.forEach(drawHill);drawRiver();houses.forEach(drawHouse);trees.forEach(drawTree);
+ ctxGlobal.ctx=old;
+ const edge=g.createRadialGradient(W*.5,H*.45,W*.15,W*.5,H*.45,W*.77);edge.addColorStop(0,'#0000');edge.addColorStop(1,'#22342756');g.fillStyle=edge;g.fillRect(0,0,W,H);
+}
+const ctxGlobal={ctx};
+function nearestTarget(unit){let best=null,bestD=Infinity;for(const enemy of units){if(enemy.side===unit.side||enemy.hp<=0)continue;const d=Math.hypot(unit.x-enemy.x,unit.y-enemy.y);if(d<bestD){bestD=d;best=enemy}}return [best,bestD]}
+function attackPower(unit,target){
+ let power=TYPES[unit.type].dmg;
+ if(unit.type==='spearmen'&&['cavalry','knights'].includes(target.type))power*=2.0;
+ if(['knights','cavalry'].includes(unit.type)&&unit.charge>30)power*=1.6;
+ if(unit.type==='crossbowmen'&&target.type==='knights')power*=1.35;
+ return power;
+}
+function update(dt){
+ battleTime+=dt;
+ const snapshot=units.filter(u=>u.hp>0);
+ for(const u of snapshot){
+ const stats=TYPES[u.type],reg=regiments.find(r=>r.id===u.reg),[enemy,d]=nearestTarget(u),terrainInfo=TERRAIN[terrainAt(u.x,u.y)];
+ if(!enemy)continue;
+ let targetPoint=null;
+ if(reg?.order){targetPoint=reg.order;if(Math.hypot(u.x-targetPoint.x,u.y-targetPoint.y)<25){reg.order=null;targetPoint=null}}
+ if(!targetPoint&&d>stats.range)targetPoint=enemy;
+ u.cooldown-=dt;
+ if(d<=stats.range&&u.cooldown<=0){
+ const defense=TERRAIN[terrainAt(enemy.x,enemy.y)].defense;
+ enemy.hp-=Math.max(2,attackPower(u,enemy)*(1-defense)*(1-TYPES[enemy.type].armor));
+ u.cooldown=stats.cool;u.charge=0;
+ if(enemy.hp<=0){enemy.hp=0;u.kills++;log(stats.name+' of '+(u.side==='kingdom'?'the Kingdom':'the Invaders')+' defeated '+TYPES[enemy.type].name+'.')}
+ }
+ if(targetPoint&&!(reg?.hold)){
+ const dx=targetPoint.x-u.x,dy=targetPoint.y-u.y,dist=Math.hypot(dx,dy)||1;
+ const step=Math.min(dist,stats.speed*terrainInfo.speed*dt);
+ u.x=clamp(u.x+dx/dist*step,12,W-12);u.y=clamp(u.y+dy/dist*step,12,H-12);
+ if(['cavalry','knights'].includes(u.type))u.charge+=step;
+ }
+ }
+ units=units.filter(u=>u.hp>0);updateCounts();
+ const aliveK=units.some(u=>u.side==='kingdom'),aliveI=units.some(u=>u.side==='invaders');
+ if(!aliveK||!aliveI){pause();$('status').textContent=aliveK?'Kingdom victorious':aliveI?'Invaders victorious':'Draw';log($('status').textContent)}
+}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function drawUnit(u){
+ const stats=TYPES[u.type],friendly=u.side==='kingdom',base=friendly?'#e7c47e':'#d57c6a',edge=friendly?'#695331':'#6d3730';
+ ctx.save();ctx.translate(u.x,u.y);
+ ctx.fillStyle='#172a1f70';ctx.beginPath();ctx.ellipse(0,11,14,6,0,0,Math.PI*2);ctx.fill();
+ if(['knights','cavalry'].includes(u.type)){
+ ctx.fillStyle='#493d32';ctx.beginPath();ctx.ellipse(0,3,15,7,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#d6ccae';ctx.fillRect(-4,-8,9,10);
+ }else if(u.type==='mangonel'){
+ ctx.strokeStyle='#604a33';ctx.lineWidth=3;ctx.strokeRect(-12,-4,23,15);ctx.beginPath();ctx.moveTo(-5,5);ctx.lineTo(7,-16);ctx.stroke();
+ }
+ ctx.fillStyle=edge;ctx.beginPath();ctx.arc(0,-4,11,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=base;ctx.beginPath();ctx.arc(0,-5,8,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#202a22';ctx.font='bold 13px Georgia,serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(stats.icon,0,-5);
+ ctx.strokeStyle='#f3ebcf';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(10,-5);ctx.lineTo(10,-24);ctx.stroke();
+ ctx.fillStyle=base;ctx.beginPath();ctx.moveTo(11,-23);ctx.lineTo(25,-19);ctx.lineTo(11,-14);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#151c1d';ctx.fillRect(-13,17,26,5);ctx.fillStyle=u.hp/stats.hp>.5?'#7eba7f':'#d9a161';ctx.fillRect(-12,18,24*clamp(u.hp/stats.hp,0,1),3);
+ ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.drawImage(background,0,0);
+ // Soft deployment markers are UI-only, not terrain cells.
+ ctx.save();ctx.strokeStyle='#f2e6c777';ctx.lineWidth=2;ctx.setLineDash([8,10]);ctx.beginPath();ctx.moveTo(river.x,H*.04);ctx.lineTo(river.x,H*.96);ctx.stroke();ctx.restore();
+ for(const u of units)drawUnit(u);
+ const chosen=$('army').value;const reg=regiments.find(r=>String(r.id)===chosen);
+ if(reg&&$('army').value!=='new'){
+ ctx.save();ctx.strokeStyle='#fbe59cbb';ctx.setLineDash([5,5]);ctx.lineWidth=2;
+ units.filter(u=>u.reg===reg.id).forEach(u=>{ctx.beginPath();ctx.arc(u.x,u.y,18,0,Math.PI*2);ctx.stroke()});
+ if(reg.order){ctx.setLineDash([]);ctx.beginPath();ctx.arc(reg.order.x,reg.order.y,13,0,Math.PI*2);ctx.stroke()}ctx.restore();
+ }
+}
+function updateCounts(){
+ const k=units.filter(u=>u.side==='kingdom'),i=units.filter(u=>u.side==='invaders');
+ $('kingCount').textContent=k.length;$('invCount').textContent=i.length;
+ const morale=(arr)=>arr.length?Math.round(100*arr.reduce((a,u)=>a+u.hp/TYPES[u.type].hp,0)/arr.length):0;
+ $('kingMorale').textContent=morale(k)+'%';$('invMorale').textContent=morale(i)+'%';
+}
+function updateRegiments(){
+ const side=$('side').value,old=$('army').value;$('army').replaceChildren();
+ const create=document.createElement('option');create.value='new';create.textContent='+ New regiment';$('army').appendChild(create);
+ for(const r of regiments.filter(r=>r.side===side)){
+ const option=document.createElement('option');option.value=String(r.id);option.textContent=r.name+' ('+units.filter(u=>u.reg===r.id).length+')';$('army').appendChild(option)
+ }
+ if([...$('army').options].some(o=>o.value===old))$('army').value=old;
+}
+function setMode(next){mode=next;for(const id of ['erase','move','defend'])$(id).classList.toggle('active',id===mode);$('unitGrid').querySelectorAll('button').forEach(b=>b.classList.toggle('active',mode==='deploy'&&b.dataset.type===selectedType));canvas.style.cursor=mode==='erase'?'not-allowed':mode==='move'?'move':'crosshair'}
+function addUnit(side,type,x,y,regId=null){
+ const stat=TYPES[type];if(units.length>=160){log('Maximum of 160 troop groups reached.');return false}
+ const boundary=riverX(y);
+ if((side==='kingdom'&&x>boundary+20)||(side==='invaders'&&x<boundary-20)){log('Deploy on your own side of the battlefield.');return false}
+ let regiment=regiments.find(r=>r.id===regId&&r.side===side);
+ if(!regiment){regiment={id:nextReg++,name:(side==='kingdom'?'Kingdom':'Invader')+' Regiment '+nextReg,side,order:null,hold:false};regiments.push(regiment)}
+ units.push({id:nextId++,type,side,x,y,reg:regiment.id,hp:stat.hp,cooldown:Math.random()*stat.cool,charge:0,kills:0});
+ return regiment.id;
+}
+function pointer(e){const b=canvas.getBoundingClientRect();return {x:clamp((e.clientX-b.left)*W/b.width,0,W),y:clamp((e.clientY-b.top)*H/b.height,0,H)}}
+canvas.addEventListener('click',e=>{
+ if(!paused){log('Pause the battle to place, erase or command troops.');return}
+ const {x,y}=pointer(e),side=$('side').value,choice=$('army').value;
+ if(mode==='erase'){
+ let closest=null,dist=24;
+ for(const u of units){const d=Math.hypot(u.x-x,u.y-y);if(d<dist){dist=d;closest=u}}
+ if(closest){units=units.filter(u=>u!==closest);log('Removed '+TYPES[closest.type].name+'.');updateRegiments()}else log('Click directly on a troop to erase it.')
+ }else if(mode==='move'){
+ const r=regiments.find(r=>String(r.id)===choice&&r.side===side);
+ if(!r){log('Choose an existing regiment first.');return}
+ r.order={x,y};r.hold=false;log(r.name+' ordered to advance.');setMode('deploy');
+ }else if(mode==='deploy'){
+ const chosenId=choice==='new'?null:Number(choice);
+ const id=addUnit(side,selectedType,x,y,chosenId);
+ if(id){updateRegiments();$('army').value=String(id);log('Deployed '+TYPES[selectedType].name+'.')}
+ }
+ updateCounts();draw();
+});
+$('side').addEventListener('change',()=>{updateRegiments();draw()});
+$('army').addEventListener('change',draw);
+$('erase').addEventListener('click',()=>setMode(mode==='erase'?'deploy':'erase'));
+$('move').addEventListener('click',()=>setMode(mode==='move'?'deploy':'move'));
+$('defend').addEventListener('click',()=>{
+ const r=regiments.find(r=>String(r.id)===$('army').value);
+ if(!r){log('Choose a regiment first.');return}
+ r.hold=!r.hold;r.order=null;log(r.name+(r.hold?' holding position.':' released to advance.'));
+});
+$('deploy').addEventListener('click',()=>{
+ if(!paused)return;
+ for(const side of ['kingdom','invaders']){
+ let reg=null;for(let j=0;j<16;j++){
+ const x=side==='kingdom'?75+rand(j+500)*330:710+rand(j+700)*305,y=75+rand(j+800+(side==='kingdom'?0:50))*505;
+ const types=['spearmen','swordsmen','archers','crossbowmen','cavalry','knights','mangonel'];
+ const id=addUnit(side,types[j%types.length],x,y,reg);if(id)reg=id;
+ }
+ }
+ updateRegiments();updateCounts();draw();log('Both sides deployed.');
+});
+function pause(){paused=true;cancelAnimationFrame(raf);$('start').disabled=false;$('stop').disabled=true}
+function frame(t){
+ if(paused)return;
+ const dt=Math.min(.05,Math.max(0,(t-last)/1000));last=t;
+ update(dt);draw();if(!paused)raf=requestAnimationFrame(frame);
+}
+$('start').addEventListener('click',()=>{if(!paused)return;if(!units.some(u=>u.side==='kingdom')||!units.some(u=>u.side==='invaders')){log('Deploy troops on BOTH sides before starting.');return}paused=false;last=performance.now();$('start').disabled=true;$('stop').disabled=false;$('status').textContent='Battle underway';log('Battle begins!');raf=requestAnimationFrame(frame)});
+$('stop').addEventListener('click',()=>{pause();$('status').textContent='Battle paused';log('Battle paused.')});
+$('reset').addEventListener('click',()=>{pause();units=[];regiments=[];nextId=1;nextReg=1;battleTime=0;makeField();updateRegiments();updateCounts();$('status').textContent='Deployment phase';log('A new battlefield has been generated.');draw()});
+for(const [key,t] of Object.entries(TYPES)){
+ const button=document.createElement('button');button.dataset.type=key;button.textContent=t.icon+' '+t.name;button.title=t.description;
+ button.addEventListener('click',()=>{selectedType=key;setMode('deploy');$('unitHelp').textContent=t.description});
+ $('unitGrid').appendChild(button);
+ const reference=document.createElement('div');reference.className='info-item';reference.innerHTML='<strong>'+t.name+'</strong><span>Health '+t.hp+' · Damage '+t.dmg+' · Range '+t.range+' · Armor '+Math.round(t.armor*100)+'%</span><p class="muted">'+t.description+'</p>';$('unitReference').appendChild(reference);
+}
+for(const [key,t] of Object.entries(TERRAIN)){const e=document.createElement('div');e.textContent=t.text+' · speed '+Math.round(t.speed*100)+'%';$('terrainLegend').appendChild(e)}
+makeField();setMode('deploy');updateRegiments();updateCounts();draw();log('Choose a faction, troop type, and battlefield location. You can quick-deploy both forces.');
+})();
+</script>
+</body></html>
