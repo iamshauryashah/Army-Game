@@ -422,15 +422,32 @@ function updateDeploymentPreview(){
   ? 'Deploy '+(t.opposition==='kingdom'?'Kingdom':'Invader')+' troops first: the opposing faction has 0 combat power.'
   : t.percentage+'% of '+displayPower(t.otherPower)+' opposing power = '+displayPower(t.targetPower)+' target power (selected faction currently '+displayPower(t.currentPower)+').';
 }
-function selectReinforcementType(deficit){
- // Select the unit that gets nearest to the requested power while favoring
- // varied unit types when two units are equally close to the target.
- const types=Object.keys(UNIT_POWER);
- const candidates=types.map(type=>({type,power:UNIT_POWER[type],gap:Math.abs(deficit-UNIT_POWER[type])}));
- candidates.sort((a,b)=>a.gap-b.gap || a.power-b.power);
- const bestGap=candidates[0].gap;
- const near=candidates.filter(c=>c.gap<=bestGap+9);
- return near[Math.floor(Math.random()*near.length)].type;
+// Auto deployment uses a balanced army composition instead of picking the
+// strongest/closest unit on every iteration. The weighted power goal remains
+// unchanged; the last troop is chosen for the closest feasible strength fit.
+const REINFORCEMENT_MIX=Object.freeze({
+ spearmen:0.24, swordsmen:0.20, archers:0.19, crossbowmen:0.12,
+ cavalry:0.12, knights:0.08, mangonel:0.05
+});
+function selectReinforcementType(deficit,placedCounts){
+ const viable=Object.keys(REINFORCEMENT_MIX).filter(type=>
+  Math.abs(deficit-UNIT_POWER[type])<deficit
+ );
+ if(!viable.length)return null;
+ // Close to the strength goal: minimize the remaining gap, not troop count.
+ if(deficit<=260){
+  viable.sort((a,b)=>Math.abs(deficit-UNIT_POWER[a])-Math.abs(deficit-UNIT_POWER[b])
+    || (placedCounts[a]/REINFORCEMENT_MIX[a])-(placedCounts[b]/REINFORCEMENT_MIX[b]));
+  return viable[0];
+ }
+ // At larger strength deficits, fill the most underrepresented role next.
+ // This keeps infantry and ranged troops in the army alongside cavalry,
+ // knights and a few siege engines.
+ viable.sort((a,b)=>
+  (placedCounts[a]+0.5)/REINFORCEMENT_MIX[a]-(placedCounts[b]+0.5)/REINFORCEMENT_MIX[b]
+  || UNIT_POWER[a]-UNIT_POWER[b]
+ );
+ return viable[0];
 }
 function autoDeploySelectedSide(){
  if(!paused){log('Pause the battle to auto-deploy.');return}
@@ -447,13 +464,13 @@ function autoDeploySelectedSide(){
  const selected=$('army').value;
  let regiment=selected==='new'?null:Number(selected);
  let added=0,blocked=false;
+ const placedCounts=Object.fromEntries(Object.keys(REINFORCEMENT_MIX).map(type=>[type,0]));
  while(units.length<160){
   const now=armyPower(initial.side);
   const deficit=initial.targetPower-now;
   if(deficit<=0 || deficit<smallestPower/2)break;
-  const type=selectReinforcementType(deficit);
-  // Never add a troop if its power pushes us further from the goal.
-  if(Math.abs(deficit-UNIT_POWER[type])>=deficit)break;
+  const type=selectReinforcementType(deficit,placedCounts);
+  if(!type)break;
   let spot=null;
   for(let trial=0;trial<200;trial++){
    const x=initial.side==='kingdom'?35+Math.random()*460:605+Math.random()*460;
@@ -465,7 +482,7 @@ function autoDeploySelectedSide(){
   if(!spot){blocked=true;break}
   const id=addUnit(initial.side,type,spot.x,spot.y,regiment);
   if(!id){blocked=true;break}
-  regiment=id;added++;
+  regiment=id;added++;placedCounts[type]++;
  }
  updateRegiments();
  if(regiment!==null)$('army').value=String(regiment);
