@@ -51,6 +51,20 @@ select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1f
       <small id="unitHelp">Choose troops, then click on your side of the battlefield.</small>
       <div class="actions"><button id="erase" class="danger">Erase Unit</button><button id="move">Move Regiment</button></div>
       <div class="actions"><button id="defend">Hold Position</button><button id="deploy">Quick Deploy Both</button></div>
+      <label for="deploymentPercent">Selected faction strength vs. opponent</label>
+      <select id="deploymentPercent">
+        <option value="25">25%</option>
+        <option value="50">50%</option>
+        <option value="75">75%</option>
+        <option value="100" selected>100% (equal numbers)</option>
+        <option value="125">125%</option>
+        <option value="150">150%</option>
+        <option value="175">175%</option>
+        <option value="200">200%</option>
+        <option value="250">250%</option>
+      </select>
+      <button id="autoDeploySide" class="main" style="width:100%;margin-top:8px">Auto Deploy Selected Side</button>
+      <small id="deploymentPreview" aria-live="polite">Deploy the opposing faction first to calculate a percentage.</small>
       <small>Click a map position to deploy. For movement, select a regiment and click its destination. Troop groups are depicted as one banner each.</small>
     </section>
     <section class="panel"><h2>Army Strength</h2><div class="stats">
@@ -316,6 +330,7 @@ function updateCounts(){
  $('kingCount').textContent=k.length;$('invCount').textContent=i.length;
  const morale=(arr)=>arr.length?Math.round(100*arr.reduce((a,u)=>a+u.hp/TYPES[u.type].hp,0)/arr.length):0;
  $('kingMorale').textContent=morale(k)+'%';$('invMorale').textContent=morale(i)+'%';
+ updateDeploymentPreview();
 }
 function updateRegiments(){
  const side=$('side').value,old=$('army').value;$('army').replaceChildren();
@@ -324,6 +339,64 @@ function updateRegiments(){
  const option=document.createElement('option');option.value=String(r.id);option.textContent=r.name+' ('+units.filter(u=>u.reg===r.id).length+')';$('army').appendChild(option)
  }
  if([...$('army').options].some(o=>o.value===old))$('army').value=old;
+}
+// The percentage is based on the *current* number of troop groups on the other side.
+// Deployment tops the selected faction up to the target; it never deletes troops.
+function getDeploymentTarget(){
+ const side=$('side').value;
+ const opposition=side==='kingdom'?'invaders':'kingdom';
+ const otherCount=units.filter(u=>u.side===opposition).length;
+ const currentCount=units.filter(u=>u.side===side).length;
+ const percentage=Number($('deploymentPercent').value);
+ return {side,opposition,otherCount,currentCount,percentage,target:Math.round(otherCount*percentage/100)};
+}
+function updateDeploymentPreview(){
+ const t=getDeploymentTarget();
+ $('deploymentPreview').textContent=t.otherCount===0
+  ? 'Deploy some '+(t.opposition==='kingdom'?'Kingdom':'Invader')+' troops first; the opposing faction currently has 0 groups.'
+  : t.percentage+'% of '+t.otherCount+' opposing groups = '+t.target+' groups for the selected faction (currently '+t.currentCount+').';
+}
+function autoDeploySelectedSide(){
+ if(!paused){log('Pause the battle to auto-deploy.');return}
+ const t=getDeploymentTarget();
+ if(!t.otherCount){log('Cannot calculate a percentage: deploy troops for the opposing faction first.');return}
+ if(t.currentCount>=t.target){
+  log('Selected faction already has '+t.currentCount+' groups; target is '+t.target+'. No troops removed.');
+  return;
+ }
+ const available=Math.max(0,160-units.length);
+ const needed=Math.min(t.target-t.currentCount,available);
+ if(needed===0){log('The combined 160-group limit has been reached.');return}
+ const selected=$('army').value;
+ let regiment=selected==='new'?null:Number(selected);
+ const availableTypes=['spearmen','swordsmen','archers','crossbowmen','cavalry','knights','mangonel'];
+ let added=0;
+ for(let j=0;j<needed;j++){
+  let spot=null;
+  // Evenly spread the extra formations within the chosen faction's half.
+  for(let trial=0;trial<180;trial++){
+   const x=t.side==='kingdom'?35+Math.random()*460:605+Math.random()*460;
+   const y=35+Math.random()*590;
+   const nearby=units.some(u=>Math.hypot(x-u.x,y-u.y)<29);
+   if(!nearby&&terrainAt(x,y)!=='river'){spot={x,y};break}
+  }
+  if(!spot)break;
+  const type=availableTypes[(j+Math.floor(Math.random()*availableTypes.length))%availableTypes.length];
+  // Maintain the requested selected regiment when available; otherwise
+  // use one newly created regiment for the entire batch.
+  const id=addUnit(t.side,type,spot.x,spot.y,regiment);
+  if(!id)break;
+  regiment=id;added++;
+ }
+ updateRegiments();
+ if(regiment!==null)$('army').value=String(regiment);
+ updateCounts();draw();
+ if(added){
+  log('Auto-deployed '+added+' '+(t.side==='kingdom'?'Kingdom':'Invader')+' groups at '+t.percentage+'% of the opposing faction ('+t.otherCount+'). New total: '+(t.currentCount+added)+'.');
+ }
+ if(added<needed||needed<t.target-t.currentCount){
+  log('Could not reach the full target because of battlefield space or the 160-group limit.');
+ }
 }
 function setMode(next){mode=next;for(const id of ['erase','move','defend'])$(id).classList.toggle('active',id===mode);$('unitGrid').querySelectorAll('button').forEach(b=>b.classList.toggle('active',mode==='deploy'&&b.dataset.type===selectedType));canvas.style.cursor=mode==='erase'?'not-allowed':mode==='move'?'move':'crosshair'}
 function addUnit(side,type,x,y,regId=null){
@@ -354,7 +427,9 @@ canvas.addEventListener('click',e=>{
  }
  updateCounts();draw();
 });
-$('side').addEventListener('change',()=>{updateRegiments();draw()});
+$('side').addEventListener('change',()=>{updateRegiments();updateDeploymentPreview();draw()});
+$('deploymentPercent').addEventListener('change',updateDeploymentPreview);
+$('autoDeploySide').addEventListener('click',autoDeploySelectedSide);
 $('army').addEventListener('change',draw);
 $('erase').addEventListener('click',()=>setMode(mode==='erase'?'deploy':'erase'));
 $('move').addEventListener('click',()=>setMode(mode==='move'?'deploy':'move'));
