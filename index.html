@@ -2668,5 +2668,51 @@
 <script defer src="https://feedback.shauryaswebsites.com/widget.js"></script>
 <script defer src="https://navigation.shauryaswebsites.com/launcher.js"></script>
 <script defer src="https://auth.shauryaswebsites.com/widget.js"></script>
+
+<style>
+#modeChooser{position:fixed;inset:0;background:rgba(12,22,21,.83);z-index:5000;display:grid;place-items:center;padding:20px;backdrop-filter:blur(8px)}
+#modeChooser[hidden]{display:none}
+.mode-chooser-panel{width:min(740px,100%);background:#f6f3e9;border:1px solid #c8bda0;border-radius:22px;padding:clamp(20px,4vw,36px);box-shadow:0 24px 70px #0009;text-align:center;color:#22302a}
+.mode-chooser-panel h2{font:700 clamp(25px,4vw,39px)/1.2 Georgia,serif;margin:6px 0 10px}
+.mode-chooser-panel p{margin:0 auto 22px;max-width:490px;color:#4d5c54}
+.mode-choices{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left}
+.mode-choice{display:flex;flex-direction:column;gap:8px;min-height:185px;padding:22px;border-radius:15px;border:1px solid #bbc8b2;background:#fff;color:#22302a;text-decoration:none;cursor:pointer;font:inherit}
+.mode-choice:hover,.mode-choice:focus-visible{outline:3px solid #cba76f;outline-offset:2px;background:#fffaf0}
+.mode-choice.medieval{background:linear-gradient(155deg,#243d34,#516749);color:#f9e8bc;border-color:#9dab89}
+.mode-choice span{font-size:33px}.mode-choice strong{font:700 23px Georgia,serif}.mode-choice small{font-size:13px;line-height:1.5}
+#chooseModern{color:#23332f}
+#switchModeButton{position:fixed;top:12px;left:12px;z-index:20;background:#1f3932;color:#f9e5ba;border:1px solid #d2ac70;border-radius:999px;padding:8px 14px;font:600 13px system-ui;cursor:pointer}
+@media(max-width:540px){.mode-choices{grid-template-columns:1fr}.mode-choice{min-height:130px;padding:16px}.mode-chooser-panel{max-height:96vh;overflow:auto}}
+</style>
+<button type="button" id="switchModeButton">⚔ Choose Era</button>
+<div id="modeChooser" role="dialog" aria-modal="true" aria-labelledby="modeChooserTitle">
+ <div class="mode-chooser-panel">
+  <small style="letter-spacing:.13em;font-weight:700;color:#75623c">ARMY SIMULATOR</small>
+  <h2 id="modeChooserTitle">Choose your battlefield</h2>
+  <p>Lead a modern mechanized army or command knights, infantry, and archers in a medieval battle.</p>
+  <div class="mode-choices">
+   <button class="mode-choice" id="chooseModern" type="button">
+    <span aria-hidden="true">🛡️</span><strong>Modern Battle</strong>
+    <small>Infantry, tanks, artillery and the original army simulation.</small>
+   </button>
+   <a class="mode-choice medieval" href="medieval.html">
+    <span aria-hidden="true">⚔️</span><strong>Medieval Battle</strong>
+    <small>1000–1200 AD · Spearmen, swordsmen, archers, crossbowmen, cavalry, knights and mangonels on a hand-drawn battlefield.</small>
+   </a>
+  </div>
+ </div>
+</div>
+<script>
+(() => {
+ const overlay=document.getElementById('modeChooser');
+ const modern=document.getElementById('chooseModern');
+ modern.addEventListener('click',()=>{
+   overlay.hidden=true;
+   if(typeof hideMessageBox==='function')hideMessageBox();
+ });
+ document.getElementById('switchModeButton').addEventListener('click',()=>{overlay.hidden=false;modern.focus()});
+})();
+</script>
+
 </body>
 </html>
