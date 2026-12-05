@@ -50,6 +50,11 @@ select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1f
       <div id="unitGrid" class="unit-grid"></div>
       <small id="unitHelp">Choose troops, then click on your side of the battlefield.</small>
       <div class="actions"><button id="erase" class="danger">Erase Unit</button><button id="move">Move Regiment</button></div>
+      <label for="regimentOrder">Move Regiment order</label>
+      <select id="regimentOrder">
+        <option value="move">Move to a map location</option>
+        <option value="stay">Stay in Position</option>
+      </select>
       <div class="actions"><button id="defend">Hold Position</button><button id="deploy">Quick Deploy Both</button></div>
       <label for="deploymentPercent">Selected faction strength vs. opponent</label>
       <select id="deploymentPercent">
@@ -65,7 +70,7 @@ select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1f
       </select>
       <button id="autoDeploySide" class="main" style="width:100%;margin-top:8px">Auto Deploy Selected Side</button>
       <small id="deploymentPreview" aria-live="polite">Deploy the opposing faction first to calculate a strength percentage.</small>
-      <small>Click a map position to deploy. For movement, select a regiment and click its destination. Troop groups are depicted as one banner each.</small>
+      <small>To command a regiment, choose an order above, then press Move Regiment. “Stay in Position” immediately stops movement while troops continue fighting enemies in range. Troop groups are depicted as one banner each.</small>
     </section>
     <section class="panel"><h2>Army Strength</h2><div class="stats">
       <div class="stat">Kingdom<strong id="kingCount">0</strong><small>groups remaining</small></div>
@@ -285,6 +290,14 @@ function planOrderRoute(unit,destination){
  const side=riverBankSide(unit.x,unit.y),bank=river.w/2+33;
  return [{x:bridge.x+side*bank,y:bridge.y},{x:bridge.x,y:bridge.y},{x:bridge.x-side*bank,y:bridge.y},end];
 }
+function stayInPosition(reg){
+ reg.hold=true;
+ reg.order=null;
+ for(const unit of units.filter(u=>u.reg===reg.id)){
+  unit.route=null;
+  unit.routeIndex=0;
+ }
+}
 function issueRegimentOrder(reg,destination){
  reg.order={x:destination.x,y:destination.y};reg.hold=false;
  for(const u of units.filter(u=>u.reg===reg.id)){
@@ -501,12 +514,31 @@ $('side').addEventListener('change',()=>{updateRegiments();updateDeploymentPrevi
 $('deploymentPercent').addEventListener('change',updateDeploymentPreview);
 $('autoDeploySide').addEventListener('click',autoDeploySelectedSide);
 $('army').addEventListener('change',draw);
+$('regimentOrder').addEventListener('change',()=>{
+ if(mode==='move')setMode('deploy');
+});
 $('erase').addEventListener('click',()=>setMode(mode==='erase'?'deploy':'erase'));
-$('move').addEventListener('click',()=>setMode(mode==='move'?'deploy':'move'));
+$('move').addEventListener('click',()=>{
+ if(!paused){log('Pause the battle to issue regiment orders.');return}
+ const reg=regiments.find(r=>String(r.id)===$('army').value&&r.side===$('side').value);
+ if(!reg){log('Select an existing regiment before issuing an order.');return}
+ if($('regimentOrder').value==='stay'){
+  stayInPosition(reg);
+  setMode('deploy');
+  log(reg.name+' ordered to stay in position. Units will attack enemies within range without moving.');
+ }else{
+  setMode(mode==='move'?'deploy':'move');
+  if(mode==='move')log('Click the battlefield to move '+reg.name+'.');
+ }
+ draw();
+});
 $('defend').addEventListener('click',()=>{
  const r=regiments.find(r=>String(r.id)===$('army').value);
  if(!r){log('Choose a regiment first.');return}
- r.hold=!r.hold;if(r.hold){r.order=null;units.filter(u=>u.reg===r.id).forEach(u=>{u.route=null;u.routeIndex=0})}log(r.name+(r.hold?' holding position.':' released to advance.'));
+ r.hold=!r.hold;
+ if(r.hold)stayInPosition(r);
+ log(r.name+(r.hold?' staying in position.':' released to advance.'));
+ draw();
 });
 $('deploy').addEventListener('click',()=>{
  if(!paused)return;
