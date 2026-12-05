@@ -64,14 +64,16 @@ select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1f
         <option value="250">250%</option>
       </select>
       <button id="autoDeploySide" class="main" style="width:100%;margin-top:8px">Auto Deploy Selected Side</button>
-      <small id="deploymentPreview" aria-live="polite">Deploy the opposing faction first to calculate a percentage.</small>
+      <small id="deploymentPreview" aria-live="polite">Deploy the opposing faction first to calculate a strength percentage.</small>
       <small>Click a map position to deploy. For movement, select a regiment and click its destination. Troop groups are depicted as one banner each.</small>
     </section>
     <section class="panel"><h2>Army Strength</h2><div class="stats">
       <div class="stat">Kingdom<strong id="kingCount">0</strong><small>groups remaining</small></div>
       <div class="stat">Invaders<strong id="invCount">0</strong><small>groups remaining</small></div>
-      <div class="stat">Kingdom morale<strong id="kingMorale">100%</strong></div>
-      <div class="stat">Invader morale<strong id="invMorale">100%</strong></div>
+      <div class="stat">Kingdom strength<strong id="kingPower">0</strong><small>combat power</small></div>
+      <div class="stat">Invader strength<strong id="invPower">0</strong><small>combat power</small></div>
+      <div class="stat">Kingdom health<strong id="kingMorale">100%</strong></div>
+      <div class="stat">Invader health<strong id="invMorale">100%</strong></div>
     </div></section>
     <section class="panel"><h2>Battle Chronicle</h2><div class="log" id="log" aria-live="polite"></div></section>
     <section class="panel"><h2>Battlefield Terrain</h2><div class="legend" id="terrainLegend"></div><small>Terrain effects are sampled from a hidden square grid. The illustration has no visible pixel tiles.</small></section>
@@ -84,6 +86,12 @@ select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1f
 const canvas=document.getElementById('field');let ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
 const W=canvas.width,H=canvas.height,CELL=44;
+// Comparative balance ratings, not guaranteed win probabilities. Spearmen
+// retain their situational anti-cavalry advantage in actual combat.
+const UNIT_POWER=Object.freeze({
+ spearmen:100, swordsmen:125, archers:110, crossbowmen:135,
+ cavalry:165, knights:235, mangonel:175
+});
 const TYPES={
  spearmen:{name:'Spearmen',hp:110,dmg:13,range:24,speed:38,cool:1.05,armor:.15,reach:0,icon:'♜',description:'Polearms counter charging cavalry.'},
  swordsmen:{name:'Swordsmen',hp:125,dmg:18,range:23,speed:40,cool:.98,armor:.2,reach:0,icon:'⚔',description:'Reliable melee troops with shields.'},
@@ -357,9 +365,19 @@ function draw(){
  if(reg.order){ctx.setLineDash([]);ctx.beginPath();ctx.arc(reg.order.x,reg.order.y,13,0,Math.PI*2);ctx.stroke()}ctx.restore();
  }
 }
+function unitPower(unit){
+ const stats=TYPES[unit.type];
+ return UNIT_POWER[unit.type]*clamp(unit.hp/stats.hp,0,1);
+}
+function armyPower(side){
+ return units.filter(u=>u.side===side && u.hp>0).reduce((sum,u)=>sum+unitPower(u),0);
+}
+function displayPower(value){return String(Math.round(value));}
 function updateCounts(){
  const k=units.filter(u=>u.side==='kingdom'),i=units.filter(u=>u.side==='invaders');
  $('kingCount').textContent=k.length;$('invCount').textContent=i.length;
+ $('kingPower').textContent=displayPower(armyPower('kingdom'));
+ $('invPower').textContent=displayPower(armyPower('invaders'));
  const morale=(arr)=>arr.length?Math.round(100*arr.reduce((a,u)=>a+u.hp/TYPES[u.type].hp,0)/arr.length):0;
  $('kingMorale').textContent=morale(k)+'%';$('invMorale').textContent=morale(i)+'%';
  updateDeploymentPreview();
@@ -372,62 +390,82 @@ function updateRegiments(){
  }
  if([...$('army').options].some(o=>o.value===old))$('army').value=old;
 }
-// The percentage is based on the *current* number of troop groups on the other side.
-// Deployment tops the selected faction up to the target; it never deletes troops.
+// Compare the factions by weighted combat power, not raw troop counts.
+// Existing troop groups are never removed to reach a lower percentage.
 function getDeploymentTarget(){
  const side=$('side').value;
  const opposition=side==='kingdom'?'invaders':'kingdom';
- const otherCount=units.filter(u=>u.side===opposition).length;
- const currentCount=units.filter(u=>u.side===side).length;
+ const otherCount=units.filter(u=>u.side===opposition&&u.hp>0).length;
+ const currentCount=units.filter(u=>u.side===side&&u.hp>0).length;
+ const otherPower=armyPower(opposition);
+ const currentPower=armyPower(side);
  const percentage=Number($('deploymentPercent').value);
- return {side,opposition,otherCount,currentCount,percentage,target:Math.round(otherCount*percentage/100)};
+ return {side,opposition,otherCount,currentCount,otherPower,currentPower,percentage,
+         targetPower:otherPower*percentage/100};
 }
 function updateDeploymentPreview(){
  const t=getDeploymentTarget();
- $('deploymentPreview').textContent=t.otherCount===0
-  ? 'Deploy some '+(t.opposition==='kingdom'?'Kingdom':'Invader')+' troops first; the opposing faction currently has 0 groups.'
-  : t.percentage+'% of '+t.otherCount+' opposing groups = '+t.target+' groups for the selected faction (currently '+t.currentCount+').';
+ $('deploymentPreview').textContent=t.otherPower===0
+  ? 'Deploy '+(t.opposition==='kingdom'?'Kingdom':'Invader')+' troops first: the opposing faction has 0 combat power.'
+  : t.percentage+'% of '+displayPower(t.otherPower)+' opposing power = '+displayPower(t.targetPower)+' target power (selected faction currently '+displayPower(t.currentPower)+').';
+}
+function selectReinforcementType(deficit){
+ // Select the unit that gets nearest to the requested power while favoring
+ // varied unit types when two units are equally close to the target.
+ const types=Object.keys(UNIT_POWER);
+ const candidates=types.map(type=>({type,power:UNIT_POWER[type],gap:Math.abs(deficit-UNIT_POWER[type])}));
+ candidates.sort((a,b)=>a.gap-b.gap || a.power-b.power);
+ const bestGap=candidates[0].gap;
+ const near=candidates.filter(c=>c.gap<=bestGap+9);
+ return near[Math.floor(Math.random()*near.length)].type;
 }
 function autoDeploySelectedSide(){
  if(!paused){log('Pause the battle to auto-deploy.');return}
- const t=getDeploymentTarget();
- if(!t.otherCount){log('Cannot calculate a percentage: deploy troops for the opposing faction first.');return}
- if(t.currentCount>=t.target){
-  log('Selected faction already has '+t.currentCount+' groups; target is '+t.target+'. No troops removed.');
+ const initial=getDeploymentTarget();
+ if(initial.otherPower<=0){log('Deploy troops on the opposing faction before matching its strength.');return}
+ const smallestPower=Math.min(...Object.values(UNIT_POWER));
+ // Stop when adding even the weakest unit would make the total farther
+ // from the desired target than it currently is.
+ if(initial.currentPower>=initial.targetPower){
+  log('Selected faction already has '+displayPower(initial.currentPower)+' power; target is '+displayPower(initial.targetPower)+'. No troops removed.');
   return;
  }
- const available=Math.max(0,160-units.length);
- const needed=Math.min(t.target-t.currentCount,available);
- if(needed===0){log('The combined 160-group limit has been reached.');return}
+ if(units.length>=160){log('The combined 160-group limit has been reached.');return}
  const selected=$('army').value;
  let regiment=selected==='new'?null:Number(selected);
- const availableTypes=['spearmen','swordsmen','archers','crossbowmen','cavalry','knights','mangonel'];
- let added=0;
- for(let j=0;j<needed;j++){
+ let added=0,blocked=false;
+ while(units.length<160){
+  const now=armyPower(initial.side);
+  const deficit=initial.targetPower-now;
+  if(deficit<=0 || deficit<smallestPower/2)break;
+  const type=selectReinforcementType(deficit);
+  // Never add a troop if its power pushes us further from the goal.
+  if(Math.abs(deficit-UNIT_POWER[type])>=deficit)break;
   let spot=null;
-  // Evenly spread the extra formations within the chosen faction's half.
-  for(let trial=0;trial<180;trial++){
-   const x=t.side==='kingdom'?35+Math.random()*460:605+Math.random()*460;
+  for(let trial=0;trial<200;trial++){
+   const x=initial.side==='kingdom'?35+Math.random()*460:605+Math.random()*460;
    const y=35+Math.random()*590;
-   const nearby=units.some(u=>Math.hypot(x-u.x,y-u.y)<29);
-   if(!nearby&&terrainAt(x,y)!=='river'){spot={x,y};break}
+   if(!units.some(u=>Math.hypot(x-u.x,y-u.y)<29)&&terrainAt(x,y)!=='river'){
+    spot={x,y};break;
+   }
   }
-  if(!spot)break;
-  const type=availableTypes[(j+Math.floor(Math.random()*availableTypes.length))%availableTypes.length];
-  // Maintain the requested selected regiment when available; otherwise
-  // use one newly created regiment for the entire batch.
-  const id=addUnit(t.side,type,spot.x,spot.y,regiment);
-  if(!id)break;
+  if(!spot){blocked=true;break}
+  const id=addUnit(initial.side,type,spot.x,spot.y,regiment);
+  if(!id){blocked=true;break}
   regiment=id;added++;
  }
  updateRegiments();
  if(regiment!==null)$('army').value=String(regiment);
  updateCounts();draw();
+ const newPower=armyPower(initial.side);
  if(added){
-  log('Auto-deployed '+added+' '+(t.side==='kingdom'?'Kingdom':'Invader')+' groups at '+t.percentage+'% of the opposing faction ('+t.otherCount+'). New total: '+(t.currentCount+added)+'.');
+  const actualPercent=100*newPower/initial.otherPower;
+  log('Auto-deployed '+added+' '+(initial.side==='kingdom'?'Kingdom':'Invader')+' groups. Strength: '+displayPower(newPower)+' / '+displayPower(initial.otherPower)+' ('+actualPercent.toFixed(1)+'% vs '+initial.percentage+'% target).');
+ } else {
+  log('No additional group would improve this strength match. Current power: '+displayPower(newPower)+'; target: '+displayPower(initial.targetPower)+'.');
  }
- if(added<needed||needed<t.target-t.currentCount){
-  log('Could not reach the full target because of battlefield space or the 160-group limit.');
+ if(blocked||units.length>=160&&newPower<initial.targetPower-smallestPower/2){
+  log('Strength target limited by available deployment space or the 160-group cap.');
  }
 }
 function setMode(next){mode=next;for(const id of ['erase','move','defend'])$(id).classList.toggle('active',id===mode);$('unitGrid').querySelectorAll('button').forEach(b=>b.classList.toggle('active',mode==='deploy'&&b.dataset.type===selectedType));canvas.style.cursor=mode==='erase'?'not-allowed':mode==='move'?'move':'crosshair'}
@@ -494,7 +532,7 @@ for(const [key,t] of Object.entries(TYPES)){
  const button=document.createElement('button');button.dataset.type=key;button.textContent=t.icon+' '+t.name;button.title=t.description;
  button.addEventListener('click',()=>{selectedType=key;setMode('deploy');$('unitHelp').textContent=t.description});
  $('unitGrid').appendChild(button);
- const reference=document.createElement('div');reference.className='info-item';reference.innerHTML='<strong>'+t.name+'</strong><span>Health '+t.hp+' · Damage '+t.dmg+' · Range '+t.range+' · Armor '+Math.round(t.armor*100)+'%</span><p class="muted">'+t.description+'</p>';$('unitReference').appendChild(reference);
+ const reference=document.createElement('div');reference.className='info-item';reference.innerHTML='<strong>'+t.name+'</strong><span>Power '+UNIT_POWER[key]+' · Health '+t.hp+' · Damage '+t.dmg+' · Range '+t.range+' · Armor '+Math.round(t.armor*100)+'%</span><p class="muted">'+t.description+'</p>';$('unitReference').appendChild(reference);
 }
 for(const [key,t] of Object.entries(TERRAIN)){const e=document.createElement('div');e.textContent=t.text+' · speed '+Math.round(t.speed*100)+'%';$('terrainLegend').appendChild(e)}
 makeField();setMode('deploy');updateRegiments();updateCounts();draw();log('Choose a faction, troop type, and battlefield location. You can quick-deploy both forces.');
