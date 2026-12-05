@@ -80,27 +80,37 @@ const TYPES={
  mangonel:{name:'Mangonel',hp:95,dmg:43,range:260,speed:12,cool:5.2,armor:.02,reach:1,icon:'⚙',description:'Slow-moving traction siege artillery (abstracted).'}
 };
 let units=[],regiments=[],nextId=1,nextReg=1,paused=true,mode='deploy',selectedType='spearmen',seed=23,terrain=[],background=null,raf=0,last=0,battleTime=0;
-let trees=[],hills=[],houses=[],river={x:550,w:72};
+let trees=[],hills=[],houses=[],river={x:550,w:72},groves=[],farms=[],ponds=[],roads=[],boulders=[],ruins=[],marshes=[];
+let riverPresent=true,bridgeY=330,sceneLabel='';
 function rand(n){const k=Math.sin(n*127.1+seed*47.3)*43758.5453123;return k-Math.floor(k)}
 function log(message){const e=document.createElement('div');e.textContent=message;$('log').prepend(e);while($('log').children.length>45)$('log').lastChild.remove()}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function riverX(y){return river.x+48*Math.sin(y/114+.4)+18*Math.sin(y/45)}
 function landAt(x,y){
- const stream=Math.abs(x-riverX(y));
- if(stream < river.w*.52) return 'river';
- let hill=0;
- for(const h of hills){const dx=(x-h.x)/h.rx,dy=(y-h.y)/h.ry;hill=Math.max(hill,1-dx*dx-dy*dy)}
- if(hill>.28)return 'hill';
- for(const t of trees){if(Math.hypot(x-t.x,y-t.y)<30)return 'woodland'}
- if(houses.some(h=>Math.abs(h.x-x)<25&&Math.abs(h.y-y)<25))return 'village';
+ if(riverPresent&&Math.abs(x-riverX(y))<river.w*.5)return Math.abs(y-bridgeY)<22?'road':'river';
+ for(const p of ponds)if(((x-p.x)/p.rx)**2+((y-p.y)/p.ry)**2<1)return 'river';
+ for(const p of marshes)if(((x-p.x)/p.rx)**2+((y-p.y)/p.ry)**2<1)return 'marsh';
+ for(const h of houses)if(Math.abs(x-h.x)<31&&Math.abs(y-h.y)<31)return 'village';
+ for(const h of ruins)if(Math.hypot(x-h.x,y-h.y)<35)return 'village';
+ for(const road of roads){
+  for(let i=1;i<road.length;i++){
+   const a=road[i-1],b=road[i],dx=b.x-a.x,dy=b.y-a.y;
+   const t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);
+   if(Math.hypot(x-a.x-t*dx,y-a.y-t*dy)<13)return 'road';
+  }
+ }
+ for(const h of hills)if(((x-h.x)/h.rx)**2+((y-h.y)/h.ry)**2<.63)return 'hill';
+ for(const t of trees)if(Math.hypot(x-t.x,y-t.y)<29)return 'woodland';
  return 'meadow';
 }
 const TERRAIN={
- meadow:{speed:1,defense:0,text:'Open grassland'},
- woodland:{speed:.67,defense:.15,text:'Woods: +15% defense'},
+ meadow:{speed:1,defense:0,text:'Meadow: open ground'},
+ woodland:{speed:.67,defense:.15,text:'Forest: +15% defense'},
  hill:{speed:.75,defense:.2,text:'Hills: +20% defense'},
- river:{speed:.27,defense:-.2,text:'Ford: −20% defense'},
- village:{speed:.82,defense:.24,text:'Village: +24% defense'}
+ river:{speed:.27,defense:-.2,text:'River/pond: slow crossing'},
+ village:{speed:.82,defense:.24,text:'Village/ruins: +24% defense'},
+ road:{speed:1.12,defense:0,text:'Road/bridge: fast movement'},
+ marsh:{speed:.43,defense:.04,text:'Marsh: difficult ground'}
 };
 function terrainAt(x,y){let c=clamp(Math.floor(x/CELL),0,terrain[0].length-1),r=clamp(Math.floor(y/CELL),0,terrain.length-1);return terrain[r][c]}
 function drawHill(h){
@@ -134,24 +144,106 @@ function drawRiver(){
  const y=H*.57;
  ctx.save();ctx.strokeStyle='#baa57b88';ctx.lineWidth=16;ctx.setLineDash([18,13]);ctx.beginPath();ctx.moveTo(riverX(y)-river.w*.85,y);ctx.lineTo(riverX(y)+river.w*.85,y);ctx.stroke();ctx.restore();
 }
+function drawFarm(f){
+ ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle);
+ ctx.fillStyle='#ccb980b0';ctx.fillRect(-f.w/2,-f.h/2,f.w,f.h);
+ ctx.strokeStyle='#8c865e8c';ctx.lineWidth=1.3;
+ for(let x=-f.w/2+7;x<f.w/2;x+=10){ctx.beginPath();ctx.moveTo(x,-f.h/2);ctx.lineTo(x+7,f.h/2);ctx.stroke()}
+ ctx.strokeStyle='#65834c';ctx.lineWidth=3;ctx.strokeRect(-f.w/2,-f.h/2,f.w,f.h);ctx.restore();
+}
+function drawPond(p){
+ ctx.fillStyle='#c0bfa0';ctx.beginPath();ctx.ellipse(p.x,p.y,p.rx+7,p.ry+7,0,0,Math.PI*2);ctx.fill();
+ const gradient=ctx.createLinearGradient(p.x-p.rx,p.y,p.x+p.rx,p.y+p.ry);
+ gradient.addColorStop(0,'#82afaa');gradient.addColorStop(1,'#44778b');
+ ctx.fillStyle=gradient;ctx.beginPath();ctx.ellipse(p.x,p.y,p.rx,p.ry,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#e4e8ce99';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(p.x-4,p.y-3,p.rx*.7,p.ry*.5,0,.2,3.9);ctx.stroke();
+}
+function drawMarsh(m){
+ ctx.fillStyle='#778458b0';ctx.beginPath();ctx.ellipse(m.x,m.y,m.rx,m.ry,0,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<13;i++){
+  const x=m.x+(rand(i+Math.floor(m.x))*2-1)*m.rx*.8,y=m.y+(rand(i+Math.floor(m.y))*2-1)*m.ry*.75;
+  ctx.fillStyle='#5a888699';ctx.beginPath();ctx.ellipse(x,y,6,3,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#456044';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+3,y);ctx.lineTo(x+2,y-8);ctx.stroke();
+ }
+}
+function drawRoad(points){
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ const path=()=>{ctx.beginPath();ctx.moveTo(points[0].x,points[0].y);
+  for(let i=1;i<points.length-1;i++){const a=points[i],b=points[i+1];ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)/2,(a.y+b.y)/2)}
+  ctx.lineTo(points[points.length-1].x,points[points.length-1].y);
+ };
+ ctx.strokeStyle='#827855aa';ctx.lineWidth=19;path();ctx.stroke();
+ ctx.strokeStyle='#caba92';ctx.lineWidth=14;path();ctx.stroke();ctx.restore();
+}
+function drawRuin(r){
+ ctx.save();ctx.translate(r.x,r.y);ctx.fillStyle='#7d7e69';ctx.fillRect(-23,-8,46,29);
+ ctx.fillStyle='#b5ab8f';ctx.fillRect(-23,-23,14,36);ctx.fillRect(10,-26,13,40);ctx.fillRect(-6,-8,21,10);
+ ctx.strokeStyle='#5b6358';ctx.lineWidth=1.5;ctx.strokeRect(-23,-23,14,36);ctx.strokeRect(10,-26,13,40);ctx.restore();
+}
+function drawBoulder(p){
+ ctx.fillStyle='#9d9f92';ctx.beginPath();ctx.moveTo(p.x-p.s,p.y+p.s/3);ctx.lineTo(p.x-p.s/2,p.y-p.s*.7);
+ ctx.lineTo(p.x+p.s*.2,p.y-p.s);ctx.lineTo(p.x+p.s,p.y+p.s*.15);ctx.lineTo(p.x+p.s*.4,p.y+p.s*.5);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#667569';ctx.beginPath();ctx.moveTo(p.x+p.s*.2,p.y-p.s);ctx.lineTo(p.x+p.s,p.y+p.s*.15);ctx.lineTo(p.x+p.s*.4,p.y+p.s*.5);ctx.closePath();ctx.fill();
+}
+function drawBridge(){
+ if(!riverPresent)return;
+ const x=riverX(bridgeY);ctx.save();ctx.translate(x,bridgeY);ctx.rotate(.12);
+ ctx.fillStyle='#695540';ctx.fillRect(-river.w*.75,-15,river.w*1.5,30);
+ ctx.fillStyle='#d0b58b';ctx.fillRect(-river.w*.75,-11,river.w*1.5,22);
+ ctx.strokeStyle='#79634a';ctx.lineWidth=2;
+ for(let j=-river.w*.7;j<river.w*.7;j+=9){ctx.beginPath();ctx.moveTo(j,-11);ctx.lineTo(j,11);ctx.stroke()}
+ ctx.lineWidth=4;for(const y of [-14,14]){ctx.beginPath();ctx.moveTo(-river.w*.76,y);ctx.lineTo(river.w*.76,y);ctx.stroke()}
+ ctx.restore();
+}
 function makeField(){
- seed=Math.floor(Math.random()*100000)+1;hills=[];trees=[];houses=[];
- const suggestions=[[220,170,125,77],[832,472,143,94],[850,142,110,72]];
- for(let i=0;i<suggestions.length;i++){const [x,y,rx,ry]=suggestions[i];hills.push({x:x+(rand(i+7)-.5)*65,y:y+(rand(i+8)-.5)*55,rx,ry})}
- for(let i=0;i<93;i++){const x=55+rand(i+17)*990,y=35+rand(i+97)*580;if(Math.abs(x-riverX(y))>60&&((x<390&&y>340)||(x>730&&y<370)||(i%5===0)))trees.push({x,y,s:7+rand(i+14)*7})}
- for(let i=0;i<9;i++){houses.push({x:730+(i%3)*30+(rand(i+300)-.5)*13,y:370+Math.floor(i/3)*26+(rand(i+400)-.5)*12})}
+ seed=Math.floor(Math.random()*100000)+1;
+ const variety=Math.floor(rand(2010)*4),names=['River Valley','Woodland Frontier','Harvest Fields','Ruined Highland'];
+ sceneLabel=names[variety];riverPresent=variety===0||variety===3;river.x=480+rand(2040)*125;river.w=52+rand(2041)*32;
+ bridgeY=165+rand(2042)*350;
+ trees=[];hills=[];houses=[];groves=[];farms=[];ponds=[];roads=[];boulders=[];ruins=[];marshes=[];
+ const hillCount=[7,4,6,11][variety];
+ for(let i=0;i<hillCount;i++)hills.push({x:65+rand(2100+i)*960,y:60+rand(2200+i)*540,rx:65+rand(2300+i)*95,ry:36+rand(2400+i)*60});
+ const forestCount=[5,10,4,6][variety];
+ for(let i=0;i<forestCount;i++)groves.push({x:70+rand(2500+i)*945,y:60+rand(2600+i)*540,rx:42+rand(2700+i)*75,ry:30+rand(2800+i)*56});
+ for(let i=0;i<170;i++){
+  const gr=groves[i%groves.length],theta=rand(2900+i)*Math.PI*2,r=Math.sqrt(rand(3000+i));
+  const x=clamp(gr.x+Math.cos(theta)*gr.rx*r,20,W-20),y=clamp(gr.y+Math.sin(theta)*gr.ry*r,20,H-20);
+  if(!riverPresent||Math.abs(x-riverX(y))>river.w*.5+15)trees.push({x,y,s:7+rand(3100+i)*8});
+ }
+ for(let i=0;i<[5,3,14,4][variety];i++)farms.push({x:70+rand(3200+i)*950,y:65+rand(3300+i)*520,w:60+rand(3400+i)*110,h:40+rand(3500+i)*65,angle:(rand(3600+i)-.5)*.45});
+ for(let k=0;k<[2,3,4,2][variety];k++){
+  const x=130+rand(3700+k)*825,y=115+rand(3800+k)*435;
+  for(let j=0;j<5+Math.floor(rand(3900+k)*4);j++)houses.push({
+   x:clamp(x+(j%3-1)*28+(rand(4000+k*10+j)-.5)*10,18,W-40),
+   y:clamp(y+(Math.floor(j/3)-1)*28+(rand(4100+k*10+j)-.5)*10,20,H-30)
+  });
+ }
+ for(let i=0;i<8;i++)boulders.push({x:60+rand(4200+i)*980,y:70+rand(4300+i)*520,s:9+rand(4400+i)*15});
+ for(let i=0;i<(variety===3?6:2);i++)ruins.push({x:80+rand(4500+i)*920,y:70+rand(4600+i)*510});
+ for(let i=0;i<(variety===1?5:2);i++)marshes.push({x:75+rand(4700+i)*940,y:70+rand(4800+i)*515,rx:35+rand(4900+i)*55,ry:25+rand(5000+i)*38});
+ if(variety===1||variety===2)for(let i=0;i<3;i++)ponds.push({x:85+rand(5100+i)*935,y:90+rand(5200+i)*470,rx:23+rand(5300+i)*35,ry:15+rand(5400+i)*30});
+ const crossing=riverPresent?riverX(bridgeY):W/2;
+ roads.push([{x:10,y:bridgeY-65},{x:crossing-125,y:bridgeY-24},{x:crossing,y:bridgeY},{x:crossing+150,y:bridgeY+32},{x:W-10,y:bridgeY+82}]);
+ if(variety!==0)roads.push([{x:200,y:0},{x:325,y:190},{x:650,y:430},{x:880,y:H}]);
  terrain=Array.from({length:Math.ceil(H/CELL)},(_,r)=>Array.from({length:Math.ceil(W/CELL)},(_,c)=>landAt((c+.5)*CELL,(r+.5)*CELL)));
- background=document.createElement('canvas');background.width=W;background.height=H;
- drawBackdrop(background.getContext('2d'));
+ background=document.createElement('canvas');background.width=W;background.height=H;drawBackdrop(background.getContext('2d'));
+ $('status').textContent=sceneLabel+' · deployment';
 }
 function drawBackdrop(g){
- const gradient=g.createLinearGradient(0,0,W,H);gradient.addColorStop(0,'#b7c59a');gradient.addColorStop(.52,'#aebd85');gradient.addColorStop(1,'#92ac7e');g.fillStyle=gradient;g.fillRect(0,0,W,H);
- g.save();g.globalAlpha=.16;for(let i=0;i<900;i++){const x=rand(i+3000)*W,y=rand(i+5000)*H;g.fillStyle=i%3?'#405b39':'#d6d5aa';g.fillRect(x,y,1.3+rand(i+111)*4,1.3)}g.restore();
- // reuse drawing helpers with a temporary context binding
- const old=ctx;ctx=g;
- try { hills.forEach(drawHill);drawRiver();houses.forEach(drawHouse);trees.forEach(drawTree); }
- finally { ctx=old; }
- const edge=g.createRadialGradient(W*.5,H*.45,W*.15,W*.5,H*.45,W*.77);edge.addColorStop(0,'#0000');edge.addColorStop(1,'#22342756');g.fillStyle=edge;g.fillRect(0,0,W,H);
+ const base=g.createLinearGradient(0,0,W,H);base.addColorStop(0,'#c9cca1');base.addColorStop(.5,'#afc18d');base.addColorStop(1,'#92ae79');
+ g.fillStyle=base;g.fillRect(0,0,W,H);
+ g.save();g.globalAlpha=.16;for(let i=0;i<1800;i++){const x=rand(6000+i)*W,y=rand(8000+i)*H;g.fillStyle=i%4?'#496b42':'#e6dda5';g.fillRect(x,y,1+rand(7000+i)*3,1.6)}g.restore();
+ const previous=ctx;ctx=g;
+ try {
+  farms.forEach(drawFarm);hills.forEach(drawHill);
+  marshes.forEach(drawMarsh);ponds.forEach(drawPond);
+  if(riverPresent)drawRiver();
+  roads.forEach(drawRoad);drawBridge();boulders.forEach(drawBoulder);ruins.forEach(drawRuin);
+  houses.forEach(drawHouse);trees.forEach(drawTree);
+  ctx.font='bold 14px Georgia,serif';ctx.textAlign='center';ctx.strokeStyle='#f1eddbba';ctx.lineWidth=4;ctx.strokeText(sceneLabel.toUpperCase(),W/2,26);ctx.fillStyle='#304d36';ctx.fillText(sceneLabel.toUpperCase(),W/2,26);
+ } finally{ctx=previous}
+ const shade=g.createRadialGradient(W*.5,H*.4,W*.18,W*.5,H*.4,W*.8);
+ shade.addColorStop(0,'#0000');shade.addColorStop(1,'#243c3055');g.fillStyle=shade;g.fillRect(0,0,W,H);
 }
 function nearestTarget(unit){let best=null,bestD=Infinity;for(const enemy of units){if(enemy.side===unit.side||enemy.hp<=0)continue;const d=Math.hypot(unit.x-enemy.x,unit.y-enemy.y);if(d<bestD){bestD=d;best=enemy}}return [best,bestD]}
 function attackPower(unit,target){
@@ -209,8 +301,8 @@ function drawUnit(u){
 }
 function draw(){
  ctx.clearRect(0,0,W,H);ctx.drawImage(background,0,0);
- // Soft deployment markers are UI-only, not terrain cells.
- ctx.save();ctx.strokeStyle='#f2e6c777';ctx.lineWidth=2;ctx.setLineDash([8,10]);ctx.beginPath();ctx.moveTo(river.x,H*.04);ctx.lineTo(river.x,H*.96);ctx.stroke();ctx.restore();
+ // Faction deployment line; terrain visuals and mechanics are independent.
+ ctx.save();ctx.strokeStyle='#f2e6c74f';ctx.lineWidth=1.5;ctx.setLineDash([8,12]);ctx.beginPath();ctx.moveTo(W/2,32);ctx.lineTo(W/2,H-32);ctx.stroke();ctx.restore();
  for(const u of units)drawUnit(u);
  const chosen=$('army').value;const reg=regiments.find(r=>String(r.id)===chosen);
  if(reg&&$('army').value!=='new'){
@@ -236,7 +328,7 @@ function updateRegiments(){
 function setMode(next){mode=next;for(const id of ['erase','move','defend'])$(id).classList.toggle('active',id===mode);$('unitGrid').querySelectorAll('button').forEach(b=>b.classList.toggle('active',mode==='deploy'&&b.dataset.type===selectedType));canvas.style.cursor=mode==='erase'?'not-allowed':mode==='move'?'move':'crosshair'}
 function addUnit(side,type,x,y,regId=null){
  const stat=TYPES[type];if(units.length>=160){log('Maximum of 160 troop groups reached.');return false}
- const boundary=riverX(y);
+ const boundary=W/2;
  if((side==='kingdom'&&x>boundary+20)||(side==='invaders'&&x<boundary-20)){log('Deploy on your own side of the battlefield.');return false}
  let regiment=regiments.find(r=>r.id===regId&&r.side===side);
  if(!regiment){regiment={id:nextReg++,name:(side==='kingdom'?'Kingdom':'Invader')+' Regiment '+nextReg,side,order:null,hold:false};regiments.push(regiment)}
