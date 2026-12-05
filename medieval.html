@@ -267,28 +267,60 @@ function attackPower(unit,target){
  if(unit.type==='crossbowmen'&&target.type==='knights')power*=1.35;
  return power;
 }
+
+function riverBankSide(x,y){return x<riverX(y)?-1:1;}
+function crossesRiver(start,dest){return riverPresent&&riverBankSide(start.x,start.y)!==riverBankSide(dest.x,dest.y);}
+function planOrderRoute(unit,destination){
+ const end={x:clamp(destination.x,12,W-12),y:clamp(destination.y,12,H-12)};
+ const bridge={x:riverX(bridgeY),y:bridgeY};
+ if(!crossesRiver(unit,end)||Math.hypot(unit.x-bridge.x,unit.y-bridge.y)>=360)return [end];
+ const side=riverBankSide(unit.x,unit.y),bank=river.w/2+33;
+ return [{x:bridge.x+side*bank,y:bridge.y},{x:bridge.x,y:bridge.y},{x:bridge.x-side*bank,y:bridge.y},end];
+}
+function issueRegimentOrder(reg,destination){
+ reg.order={x:destination.x,y:destination.y};reg.hold=false;
+ for(const u of units.filter(u=>u.reg===reg.id)){
+  u.route=planOrderRoute(u,destination);u.routeIndex=0;
+ }
+}
+function nextOrderedWaypoint(unit){
+ if(!unit.route||unit.routeIndex>=unit.route.length)return null;
+ while(unit.routeIndex<unit.route.length){
+  const pt=unit.route[unit.routeIndex];
+  if(Math.hypot(unit.x-pt.x,unit.y-pt.y)>8)return pt;
+  unit.routeIndex++;
+ }
+ unit.route=null;return null;
+}
 function update(dt){
  battleTime+=dt;
  const snapshot=units.filter(u=>u.hp>0);
  for(const u of snapshot){
- const stats=TYPES[u.type],reg=regiments.find(r=>r.id===u.reg),[enemy,d]=nearestTarget(u),terrainInfo=TERRAIN[terrainAt(u.x,u.y)];
- if(!enemy)continue;
- let targetPoint=null;
- if(reg?.order){targetPoint=reg.order;if(Math.hypot(u.x-targetPoint.x,u.y-targetPoint.y)<25){reg.order=null;targetPoint=null}}
- if(!targetPoint&&d>stats.range)targetPoint=enemy;
- u.cooldown-=dt;
- if(d<=stats.range&&u.cooldown<=0){
- const defense=TERRAIN[terrainAt(enemy.x,enemy.y)].defense;
- enemy.hp-=Math.max(2,attackPower(u,enemy)*(1-defense)*(1-TYPES[enemy.type].armor));
- u.cooldown=stats.cool;u.charge=0;
- if(enemy.hp<=0){enemy.hp=0;u.kills++;log(stats.name+' of '+(u.side==='kingdom'?'the Kingdom':'the Invaders')+' defeated '+TYPES[enemy.type].name+'.')}
+  const stats=TYPES[u.type],reg=regiments.find(r=>r.id===u.reg);
+  const [enemy,d]=nearestTarget(u),terrainInfo=TERRAIN[terrainAt(u.x,u.y)];
+  u.cooldown-=dt;
+  let targetPoint=nextOrderedWaypoint(u);
+  if(!targetPoint&&enemy&&d>stats.range)targetPoint=enemy;
+  if(enemy&&d<=stats.range&&u.cooldown<=0){
+   const defense=TERRAIN[terrainAt(enemy.x,enemy.y)].defense;
+   enemy.hp-=Math.max(2,attackPower(u,enemy)*(1-defense)*(1-TYPES[enemy.type].armor));
+   u.cooldown=stats.cool;u.charge=0;
+   if(enemy.hp<=0){
+    enemy.hp=0;u.kills++;
+    log(stats.name+' of '+(u.side==='kingdom'?'the Kingdom':'the Invaders')+' defeated '+TYPES[enemy.type].name+'.');
+   }
+  }
+  if(targetPoint&&!(reg?.hold)){
+   const dx=targetPoint.x-u.x,dy=targetPoint.y-u.y,dist=Math.hypot(dx,dy)||1;
+   const step=Math.min(dist,stats.speed*terrainInfo.speed*dt);
+   u.x=clamp(u.x+dx/dist*step,12,W-12);
+   u.y=clamp(u.y+dy/dist*step,12,H-12);
+   if(['cavalry','knights'].includes(u.type))u.charge+=step;
+   nextOrderedWaypoint(u);
+  }
  }
- if(targetPoint&&!(reg?.hold)){
- const dx=targetPoint.x-u.x,dy=targetPoint.y-u.y,dist=Math.hypot(dx,dy)||1;
- const step=Math.min(dist,stats.speed*terrainInfo.speed*dt);
- u.x=clamp(u.x+dx/dist*step,12,W-12);u.y=clamp(u.y+dy/dist*step,12,H-12);
- if(['cavalry','knights'].includes(u.type))u.charge+=step;
- }
+ for(const reg of regiments){
+  if(reg.order&&!units.some(u=>u.reg===reg.id&&u.hp>0&&u.route&&u.routeIndex<u.route.length))reg.order=null;
  }
  units=units.filter(u=>u.hp>0);updateCounts();
  const aliveK=units.some(u=>u.side==='kingdom'),aliveI=units.some(u=>u.side==='invaders');
@@ -419,7 +451,7 @@ canvas.addEventListener('click',e=>{
  }else if(mode==='move'){
  const r=regiments.find(r=>String(r.id)===choice&&r.side===side);
  if(!r){log('Choose an existing regiment first.');return}
- r.order={x,y};r.hold=false;log(r.name+' ordered to advance.');setMode('deploy');
+ issueRegimentOrder(r,{x,y});const routed=units.filter(u=>u.reg===r.id&&u.route&&u.route.length>1).length;log(r.name+' ordered to advance.'+(routed?' '+routed+' groups will use the bridge.':''));setMode('deploy');
  }else if(mode==='deploy'){
  const chosenId=choice==='new'?null:Number(choice);
  const id=addUnit(side,selectedType,x,y,chosenId);
@@ -436,7 +468,7 @@ $('move').addEventListener('click',()=>setMode(mode==='move'?'deploy':'move'));
 $('defend').addEventListener('click',()=>{
  const r=regiments.find(r=>String(r.id)===$('army').value);
  if(!r){log('Choose a regiment first.');return}
- r.hold=!r.hold;r.order=null;log(r.name+(r.hold?' holding position.':' released to advance.'));
+ r.hold=!r.hold;if(r.hold){r.order=null;units.filter(u=>u.reg===r.id).forEach(u=>{u.route=null;u.routeIndex=0})}log(r.name+(r.hold?' holding position.':' released to advance.'));
 });
 $('deploy').addEventListener('click',()=>{
  if(!paused)return;
