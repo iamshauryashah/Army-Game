@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+<title>Battleground — goofy battle helmet</title>
+<defs>
+ <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5caa8e"/><stop offset="1" stop-color="#244f50"/></linearGradient>
+</defs>
+<rect x="2" y="2" width="60" height="60" rx="16" fill="#142a33"/>
+<path d="M10 31 22 23M54 31 42 23" stroke="#f6b849" stroke-width="5" stroke-linecap="round"/>
+<path d="M17 27C17 14 25 9 33 9s17 5 17 19v7H17z" fill="url(#g)" stroke="#e8ce80" stroke-width="3" stroke-linejoin="round"/>
+<path d="M31 11v24" stroke="#c5e7c6" stroke-opacity=".8" stroke-width="2.5"/>
+<rect x="13" y="29" width="38" height="23" rx="9" fill="#f5d59c" stroke="#80573f" stroke-width="3"/>
+<path d="M13 35h38" stroke="#be8c55" stroke-width="2" stroke-opacity=".6"/>
+<ellipse cx="25" cy="39" rx="5.5" ry="6.5" fill="#fff"/>
+<ellipse cx="40" cy="39" rx="5.5" ry="6.5" fill="#fff"/>
+<circle cx="26" cy="40" r="2.3" fill="#162b3d"/>
+<circle cx="39" cy="40" r="2.3" fill="#162b3d"/>
+<path d="M26 47q7 7 14 0" fill="none" stroke="#653b2c" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M30 51q2 7 6 0" fill="#e97981" stroke="#a64b60" stroke-width="1.5"/>
+<path d="m48 7 1.7 4.2L54 13l-4.3 1.8L48 19l-1.7-4.2L42 13l4.3-1.8Z" fill="#ffd365"/>
+</svg>
