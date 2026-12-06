@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Army Map Simulator</title>
+    <title>Battleground | Modern Battle</title>
     <!-- Tailwind CSS for styling -->
     <script src="https://cdn.tailwindcss.com" onerror="console.error('Failed to load Tailwind CSS. Please check your internet connection or CDN availability.');"></script>
     <style>
@@ -292,7 +292,7 @@
     </style>
 </head>
 <body>
-    <h1 class="text-4xl font-bold text-gray-800 mb-6">Army Map Simulator</h1>
+    <h1 class="text-4xl font-bold text-gray-800 mb-6">Battleground</h1>
 
     <div class="troop-counters">
         <div class="troop-counter-item">Friendly Infantry: <span id="friendlyInfantryCount">0</span></div>
@@ -2661,7 +2661,7 @@
             updateButtonStates(); // Initialize all button states
             // initializeCharts(); // Removed call
             // updateArmyStrengthCharts(); // Removed call
-            showMessageBox("Welcome to Army Map Simulator! Place units and start the simulation.");
+            showMessageBox("Welcome to Battleground — Modern Battle! Place units and start the simulation.");
             console.log("Initial setup complete.");
         };
     </script>
@@ -2687,7 +2687,7 @@
 <button type="button" id="switchModeButton">⚔ Choose Era</button>
 <div id="modeChooser" role="dialog" aria-modal="true" aria-labelledby="modeChooserTitle">
  <div class="mode-chooser-panel">
-  <small style="letter-spacing:.13em;font-weight:700;color:#75623c">ARMY SIMULATOR</small>
+  <small style="letter-spacing:.13em;font-weight:700;color:#75623c">BATTLEGROUND</small>
   <h2 id="modeChooserTitle">Choose your battlefield</h2>
   <p>Lead a modern mechanized army or command knights, infantry, and archers in a medieval battle.</p>
   <div class="mode-choices">
