@@ -30,10 +30,21 @@ select{width:100%;min-width:0}.actions{display:grid;grid-template-columns:1fr 1f
 .info-item strong{color:#f0d49b;display:block}.info-item span{color:#bfcdc2;font-size:12px}
 .home{color:#e5ce97;text-decoration:none;border:1px solid #7b846b;padding:9px 12px;border-radius:9px}
 @media(max-width:920px){.shell{grid-template-columns:1fr}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.sidebar{display:flex}.shell{padding:8px}.toolbar{padding:11px}header{padding:12px}}
+.howto-trigger{border:1px solid #b99c6b;background:#3a493b;color:#f6deb1;border-radius:9px;padding:9px 12px;cursor:pointer}
+.howto-trigger:hover{background:#516048}
+.howto-dialog{border:1px solid #8b7956;border-radius:16px;padding:0;background:#1b2c28;color:#e8e9da;width:min(670px,calc(100vw - 24px));max-height:min(86vh,820px);box-shadow:0 25px 90px #000b}
+.howto-dialog::backdrop{background:#081310df}
+.howto-dialog article{padding:25px;line-height:1.6;overflow:auto;max-height:min(86vh,820px)}
+.howto-dialog h2{font:700 27px Georgia,serif;color:#f0d49b;margin:0 0 9px}
+.howto-dialog h3{font:700 17px Georgia,serif;color:#e7c98d;margin:16px 0 6px}
+.howto-dialog p,.howto-dialog li{margin:6px 0}
+.howto-dialog ol,.howto-dialog ul{padding-left:23px}
+.howto-dialog .howto-close{float:right;border:1px solid #718578;border-radius:8px;background:#34493f;color:#fff;padding:6px 10px;cursor:pointer}
+.howto-dialog .howto-note{background:#2e4237;border-left:3px solid #e7bb71;border-radius:6px;padding:10px 12px;margin-top:14px}
 </style>
 </head>
 <body>
-<header><div><small>BATTLEGROUND · MEDIEVAL CAMPAIGN</small><h1>Medieval Battle</h1><small>Inspired by warfare of 1000–1200 AD · Illustrative, not a historical reconstruction</small></div><a class="home" href="index.html">← Choose game mode</a></header>
+<header><div><small>BATTLEGROUND · MEDIEVAL CAMPAIGN</small><h1>Medieval Battle</h1><small>Inspired by warfare of 1000–1200 AD · Illustrative, not a historical reconstruction</small></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button id="howtoButton" type="button" class="howto-trigger" aria-haspopup="dialog" aria-controls="howtoDialog">? Help / How to Play</button><a class="home" href="index.html">← Choose game mode</a></div></header>
 <div class="shell">
   <main>
     <div class="battlefield"><canvas id="field" width="1100" height="660" aria-label="Medieval battlefield. Click to deploy troops or issue army orders"></canvas></div>
@@ -585,6 +596,42 @@ for(const [key,t] of Object.entries(TYPES)){
 }
 for(const [key,t] of Object.entries(TERRAIN)){const e=document.createElement('div');e.textContent=t.text+' · speed '+Math.round(t.speed*100)+'%';$('terrainLegend').appendChild(e)}
 makeField();setMode('deploy');updateRegiments();updateCounts();draw();log('Choose a faction, troop type, and battlefield location. You can quick-deploy both forces.');
+})();
+</script>
+<dialog id="howtoDialog" class="howto-dialog" aria-labelledby="howtoTitle">
+<article>
+<button type="button" class="howto-close" data-close-help aria-label="Close help">✕ Close</button>
+<h2 id="howtoTitle">How to Play — Medieval Battle</h2>
+<p>Command two medieval factions on an illustrated battlefield. Choose troop types, build regiments, and order them to fight.</p>
+<h3>1. Choose a faction and deploy</h3>
+<ol>
+<li>Select <strong>Kingdom (west)</strong> or <strong>Invaders (east)</strong>.</li>
+<li>Choose a <strong>Regiment</strong> or <strong>Create new regiment</strong>, and select a troop type.</li>
+<li>Click your faction's half of the battlefield to place a unit group. Do the same for the opposing side before starting.</li>
+</ol>
+<h3>2. Choose your units</h3>
+<p><strong>Spearmen</strong> counter charging cavalry. <strong>Swordsmen</strong> hold in melee. <strong>Archers</strong> and <strong>crossbowmen</strong> attack at range. <strong>Cavalry</strong> move fast, <strong>knights</strong> are powerful armored troops, and <strong>mangonels</strong> provide long-range siege attacks.</p>
+<h3>3. Give a regiment an order</h3>
+<p>Choose an existing regiment. Under <strong>Move Regiment order</strong>, select <strong>Move to a map location</strong>, press <strong>Move Regiment</strong>, and click the destination. Nearby river crossings will route via the bridge when appropriate.</p>
+<p>To defend your current location, choose <strong>Stay in Position</strong> and press <strong>Move Regiment</strong>. Troops stop moving but continue fighting enemies in weapon range. <strong>Hold Position</strong> also toggles holding for the selected regiment.</p>
+<h3>4. Auto deploy and balance armies</h3>
+<p><strong>Quick Deploy Both</strong> populates both factions. To reinforce just one side, select its faction, choose a <strong>strength percentage</strong>, and press <strong>Auto Deploy Selected Side</strong>. Percentages compare weighted combat strength—not troop count—so knights count for more than spearmen. Auto deployment adds a varied mix of troop types.</p>
+<h3>5. Start, pause, erase, reset</h3>
+<ul>
+<li><strong>Start Battle</strong> starts combat. <strong>Pause</strong> stops the action so you can make changes.</li>
+<li><strong>Erase Unit</strong> lets you click and remove a unit while paused.</li>
+<li><strong>New Battlefield</strong> generates another landscape and clears both armies.</li>
+</ul>
+<h3>Terrain and tactics</h3>
+<p>Woods and hills provide defensive cover; roads and bridges speed movement; rivers and marshes slow troops. The battlefield looks natural, but underlying terrain calculations use a hidden grid.</p>
+<p class="howto-note">Tip: The <strong>Medieval Forces · Reference</strong> section below the battlefield lists troop stats and strength values. Battle results depend on range, terrain, unit type, and positioning.</p>
+</article></dialog>
+<script>
+(()=>{const dialog=document.getElementById('howtoDialog'),open=document.getElementById('howtoButton');
+if(!dialog||!open)return;
+open.addEventListener('click',()=>{if(!dialog.open)dialog.showModal()});
+dialog.querySelector('[data-close-help]').addEventListener('click',()=>dialog.close());
+dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
 })();
 </script>
 </body></html>
