@@ -289,10 +289,20 @@
         .reference-stats dt { color: #64748b; } .reference-stats dd { font-weight: 750; text-align:right; }
         .reference-note { margin-top: 12px; font-size: .85rem; color: #475569; line-height: 1.5; }
         .reference-footer { font-size: .86rem; color:#475569; margin-top: 16px; line-height: 1.5; }
-    </style>
+    .howto-trigger{border:1px solid #64748b;background:#fff;color:#1f2937;border-radius:999px;padding:9px 15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #0002}
+.howto-trigger:hover{background:#f1f5f9}
+.howto-dialog{border:0;border-radius:18px;padding:0;width:min(650px,calc(100vw - 28px));max-height:min(85vh,800px);color:#1f2937;background:#fff;box-shadow:0 24px 90px #0005}
+.howto-dialog::backdrop{background:#0f172acc}
+.howto-dialog article{padding:25px 28px;line-height:1.55;overflow:auto;max-height:min(85vh,800px)}
+.howto-dialog h2{font-size:25px;font-weight:800;margin:0 0 10px;color:#172554}
+.howto-dialog h3{font-size:16px;font-weight:750;margin:17px 0 5px;color:#1e40af}
+.howto-dialog p,.howto-dialog li{margin:6px 0}.howto-dialog ol,.howto-dialog ul{padding-left:24px}
+.howto-dialog .howto-close{float:right;border-radius:9px;border:1px solid #cbd5e1;background:#f8fafc;padding:5px 11px;cursor:pointer}
+.howto-dialog .howto-note{background:#eff6ff;border-left:3px solid #3b82f6;border-radius:6px;padding:11px 13px;margin-top:14px}
+</style>
 </head>
 <body>
-    <h1 class="text-4xl font-bold text-gray-800 mb-6">Battleground</h1>
+    <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:16px"><h1 class="text-4xl font-bold text-gray-800">Battleground</h1> <button id="howtoButton" type="button" class="howto-trigger" aria-haspopup="dialog" aria-controls="howtoDialog">? Help / How to Play</button></div>
 
     <div class="troop-counters">
         <div class="troop-counter-item">Friendly Infantry: <span id="friendlyInfantryCount">0</span></div>
@@ -2714,5 +2724,39 @@
 })();
 </script>
 
+<dialog id="howtoDialog" class="howto-dialog" aria-labelledby="howtoTitle">
+<article>
+<button type="button" class="howto-close" data-close-help aria-label="Close help">✕ Close</button>
+<h2 id="howtoTitle">How to Play — Modern Battle</h2>
+<p>Build two armies, place them on the battlefield, and start the simulation to watch units fight and claim territory.</p>
+<h3>1. Deploy your troops</h3>
+<ol>
+<li>Choose <strong>Add Friendly Infantry, Tank, or Artillery</strong> to deploy on the friendly (upper) side of the initial border.</li>
+<li>Choose an enemy troop button to deploy on the enemy (lower) side. You can also use the automatic enemy deployment buttons.</li>
+<li>Click the battlefield to place each troop. Placement respects friendly/enemy territory and unit limits.</li>
+</ol>
+<h3>2. Choose an army</h3>
+<p>Use <strong>Add troops to</strong> to assign newly placed units automatically, to an existing army, or to a new friendly/enemy army. Existing armies have capacity limits by troop type.</p>
+<h3>3. Move an army</h3>
+<p>Select an army in <strong>Select Army</strong>, click <strong>Move Selected Army</strong>, then click its destination on the map. Click <strong>Start Simulation</strong> to make units move and fight.</p>
+<h3>4. Run, pause, and reset</h3>
+<ul>
+<li><strong>Start Simulation:</strong> begins movement and combat.</li>
+<li><strong>Stop Simulation:</strong> pauses the action so you can edit units or orders.</li>
+<li><strong>Erase Troop:</strong> while paused, select the eraser and click a single troop to remove it. Click the button again to leave erase mode.</li>
+<li><strong>Clear Map:</strong> starts a new battlefield with new terrain and no troops.</li>
+</ul>
+<h3>Units and terrain</h3>
+<p><strong>Infantry</strong> are general-purpose; <strong>tanks</strong> are tougher and hit harder; <strong>artillery</strong> shoots farther but moves slowly. Forests, mountains, rivers, swamps, plains, and cities change movement speed and defense.</p>
+<p class="howto-note">Tip: Scroll to the bottom of the page for the exact troop statistics and terrain effects. You can switch between Modern and Medieval Battle using <strong>Choose Era</strong>.</p>
+</article></dialog>
+<script>
+(()=>{const dialog=document.getElementById('howtoDialog'),open=document.getElementById('howtoButton');
+if(!dialog||!open)return;
+open.addEventListener('click',()=>{if(!dialog.open)dialog.showModal()});
+dialog.querySelector('[data-close-help]').addEventListener('click',()=>dialog.close());
+dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+})();
+</script>
 </body>
 </html>
